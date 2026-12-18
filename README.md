@@ -188,7 +188,6 @@ Katkılar memnuniyetle karşılanır. Lisans: yarışma kurallarına uygun olara
 
 | İsim | Görev |
 |---|---|
-| _Adın_ | Geliştirici |
 | _Hulusi Eymen Çınar_ | _Dev / Code_ |
 | _Talha Avcu_ | _Qa tester / 2nd Dev_ |
 | _Cemal Ege Sarı_ | _Designer / Art_ |
