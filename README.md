@@ -59,7 +59,7 @@ KiraBilge, kira konusuna odaklanmış bir asistandır. Genel amaçlı bir sohbet
 - Konu dışı sorular nazikçe reddedilir ("Ben sadece kira konusunda yardımcı olabilirim").
 - Cevaplarda **güven seviyesi** gösterilir. Düşükse avukata yönlendirme yapılır.
 - Kişisel veriler (TC kimlik no, IBAN, adres) yüklenen belgelerde **maskelenir**.
-
+<img width="1672" height="941" alt="KiraBilge_ Kira Hakları Asistanı" src="https://github.com/user-attachments/assets/e7e24ced-c430-464c-8e79-7410b0fd95a2" />
 ## 5. Mimari
 
 ```
