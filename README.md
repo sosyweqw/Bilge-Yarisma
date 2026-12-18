@@ -1,3 +1,5 @@
+<img width="1728" height="576" alt="Gemini_Generated_Image_f6c4747f0594cd49" src="https://github.com/user-attachments/assets/bbb18998-a820-4610-95dd-58297502b00d" />
+
 # KiraBilge: Kira ve Tüketici Hakları Asistanı
 
 > BİLGE dil modeli üzerine kurulu, **tek bir konuda uzman** yapay zeka asistanı: Türkiye'de **konut kira hukuku**.
