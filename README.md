@@ -196,5 +196,4 @@ Katkılar memnuniyetle karşılanır. Lisans: yarışma kurallarına uygun olara
 | _Talha Avcu_ | _Qa tester / 2nd Dev_ |                      
 | _Cemal Ege Sarı_ | _Designer / Art_ |
 
-<img width="728" height="90" alt="Adsız Tasarım-Photoroom" src="https://github.com/user-attachments/assets/6130855e-2ead-40c5-aba2-131616bc0272" />
-
+<img width="728" height="90" alt="Adsız Tasarım" src="https://github.com/user-attachments/assets/f9f18d1a-251a-4f23-87f6-8ffd5d7419ba" />
