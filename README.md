@@ -192,6 +192,9 @@ Katkılar memnuniyetle karşılanır. Lisans: yarışma kurallarına uygun olara
 
 | İsim | Görev |
 |---|---|
-| _Hulusi Eymen Çınar_ | _Dev / Code_ |
-| _Talha Avcu_ | _Qa tester / 2nd Dev_ |
+| _Hulusi Eymen Çınar_ | _Dev / Code_ |            
+| _Talha Avcu_ | _Qa tester / 2nd Dev_ |                      
 | _Cemal Ege Sarı_ | _Designer / Art_ |
+<img width="540" height="540" alt="52hhkJ5wQo_r6Izt6mLbfew9KAqW3dvDfBAySPm3kYf6FiBqv_Z8c-jwJNy-jsEyXvUiN4N0f6T_QqOfB5IGuapao9n2E4Z_Ao21p73Kz_ohzO9A5Cs_4FKmicSgxKMU0jbeI1xAynV3f0EDx0fNJ95Z-5gKPiu2sF9N7pSCr3sjYTrCVU2BJ5jimJXZTX5F" src="https://github.com/user-attachments/assets/284901b5-5916-4bf7-868b-dc0275b400df" /><img width="1280" height="1280" alt="JUa9DahNheJUGVjQmTtDVdVLgDdPdmCQ5FotJ9-ES8xMakUMuFecmEdOnirujD9_2AgV6h162HsRaR3GBZppjX2fsKVQMqtp94-sx-bGQ61cqStvIgCXMUsNFxYm6bdr3PwxrOY6scd25KTrXYQMe79UBBqoVCvLKeC9NWkN4X1kkgte7QmuwzTrL253lqMn" src="https://github.com/user-attachments/assets/4287e646-7702-435a-bafe-afe86cb76645" /><img width="2048" height="2048" alt="a3raCzV3K4JVBk61PTansRs_HemZG2KvGdnWpufmoUmfuf2PanvoMb1iepVd_Jvkpa4hB3KzpL2HUEvx0_VVrmzDmeczf7RAeub6ek_nqfT6xCuKWieWXjV_lXki3McAx0GYq8x7Mh59oqMlXjIpTdrm-hK3SFQzSVK2ks9Zh9_6ueK0dIYIRvBpWBndt4f6" src="https://github.com/user-attachments/assets/4b812aac-ffdc-4d91-b10e-e949750b0d1f" />
+
+
