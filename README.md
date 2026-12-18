@@ -1,5 +1,4 @@
-<img width="1254" height="1254" alt="ChatGPT Görseli 18 Ara 2026 22_57_19" src="https://github.com/user-attachments/assets/b028945f-e050-4903-b6b6-473d991a8379" />
-
+<img width="777" height="257" alt="images (4)" src="https://github.com/user-attachments/assets/b8b87f61-de49-4b84-98dc-9c3f3a908c15" />
 
 # KiraBilge
 
