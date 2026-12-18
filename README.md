@@ -1,5 +1,3 @@
-<img width="1728" height="576" alt="Gemini_Generated_Image_f6c4747f0594cd49" src="https://github.com/user-attachments/assets/bbb18998-a820-4610-95dd-58297502b00d" />
-
 # KiraBilge: Kira ve Tüketici Hakları Asistanı
 
 > BİLGE dil modeli üzerine kurulu, **tek bir konuda uzman** yapay zeka asistanı: Türkiye'de **konut kira hukuku**.
@@ -61,8 +59,6 @@ KiraBilge, kira konusuna odaklanmış bir asistandır. Genel amaçlı bir sohbet
 - Konu dışı sorular nazikçe reddedilir ("Ben sadece kira konusunda yardımcı olabilirim").
 - Cevaplarda **güven seviyesi** gösterilir. Düşükse avukata yönlendirme yapılır.
 - Kişisel veriler (TC kimlik no, IBAN, adres) yüklenen belgelerde **maskelenir**.
-
-<img width="1672" height="941" alt="KiraBilge_ Kira Hakları Asistanı" src="https://github.com/user-attachments/assets/e7e24ced-c430-464c-8e79-7410b0fd95a2" />
 
 ## 5. Mimari
 
@@ -192,8 +188,56 @@ Katkılar memnuniyetle karşılanır. Lisans: yarışma kurallarına uygun olara
 
 | İsim | Görev |
 |---|---|
-| _Hulusi Eymen Çınar_ | _Dev / Code_ |            
-| _Talha Avcu_ | _Qa tester / 2nd Dev_ |                      
+| _Hulusi Eymen Çınar_ | _Dev / Code_ |
+| _Talha Avcu_ | _Qa tester / 2nd Dev_ |
 | _Cemal Ege Sarı_ | _Designer / Art_ |
 
-<img width="728" height="90" alt="Adsız Tasarım" src="https://github.com/user-attachments/assets/f9f18d1a-251a-4f23-87f6-8ffd5d7419ba" />
+---
+
+## 15. Mobil Uygulama (Expo / React Native)
+
+KiraBilge mobil istemcisi **Expo (SDK 53)**, **React Native**, **TypeScript**, **Expo Router**, **Reanimated**, **Gesture Handler**, **Expo Secure Store**, **TanStack Query** ve **Zustand** ile geliştirilmiştir.
+
+### Proje Yapısı
+
+```text
+src/
+  app/                 # Expo Router ekranları (tabs, onboarding, contracts, calculator, documents)
+  components/ui/       # Tekrar kullanılabilir koyu tema bileşenleri
+  features/            # Ekran bazlı özellik modülleri
+  services/api/        # FastAPI istemcisi, şemalar ve açık Örnek Mod adaptörü
+  stores/              # Zustand durum yönetimi
+  hooks/               # Tema ve TanStack Query kancaları
+  theme/               # Renk, tipografi, boşluk ve yarıçap token'ları
+  types/               # Ortak TypeScript tipleri
+  utils/               # PII maskeleme, deterministik kira hesabı, şablonlar, Secure Store yardımcıları
+docs/
+  BACKEND_API.md       # Beklenen Python FastAPI uç nokta sözleşmesi
+```
+
+### Kurulum ve Çalıştırma
+
+```bash
+npm install
+npx expo start
+```
+
+### Fiziksel Android / iOS Cihazda Çalıştırma
+
+1. Telefonunuza **Expo Go** uygulamasını yükleyin (Google Play veya App Store).
+2. Bilgisayarınız ve telefonunuzun aynı Wi-Fi ağında olduğundan emin olun.
+3. Terminalde `npx expo start` komutunu çalıştırın.
+4. Android’de **Expo Go** içinden QR kodu tarayın; iOS’ta **Kamera** uygulamasıyla QR kodu tarayın.
+5. Android emülatör için `npm run android`, iOS simülatör için `npm run ios`, web önizleme için `npm run web` komutunu kullanabilirsiniz.
+
+### Backend API URL Yapılandırması
+
+1. `.env.example` dosyasını `.env` olarak kopyalayın:
+   ```env
+   EXPO_PUBLIC_API_BASE_URL=https://api.kirabilge.tr
+   EXPO_PUBLIC_ENABLE_MOCK_MODE=false
+   ```
+2. Yerel ağda çalışan bir FastAPI sunucusuna fiziksel telefondan bağlanmak için `localhost` yerine bilgisayarınızın yerel IP adresini kullanın (ör. `http://192.168.1.25:8000`).
+3. Alternatif olarak uygulama içindeki **Ayarlar > Backend Bağlantısı** ekranından `API_BASE_URL` değerini kaydedip bağlantıyı test edebilirsiniz.
+4. Backend bağlı değilken uygulama açıkça **Örnek Mod** etiketiyle önizleme verileri üretir; canlı BİLGE bağlantısı gibi davranmaz.
+5. Detaylı FastAPI uç nokta ve JSON şemaları için `docs/BACKEND_API.md` dosyasına bakın.

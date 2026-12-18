@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "KiraBilge",
+    "slug": "kirabilge",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "kirabilge",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "tr.kirabilge.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Kira sözleşmesi sayfalarını taramak ve analiz etmek için kamera erişimi gereklidir.",
+        "NSPhotoLibraryUsageDescription": "Galerinizdeki kira sözleşmesi görsellerini analiz için seçebilmeniz amacıyla fotoğraf erişimi gereklidir."
+      }
+    },
+    "android": {
+      "package": "tr.kirabilge.app",
+      "backgroundColor": "#09090B",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "KiraBilge",
+      "shortName": "KiraBilge",
+      "lang": "tr",
+      "themeColor": "#09090B",
+      "backgroundColor": "#09090B"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Kira sözleşmesi görsellerini seçmek için galeri erişimi gereklidir.",
+          "cameraPermission": "Kira sözleşmesi fotoğraflamak için kamera erişimi gereklidir."
+        }
+      ],
+      "expo-document-picker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiBaseUrl": ""
+    }
+  }
+}
