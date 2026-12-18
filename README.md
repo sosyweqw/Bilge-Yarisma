@@ -1,5 +1,3 @@
-<img width="777" height="257" alt="images (4)" src="https://github.com/user-attachments/assets/b8b87f61-de49-4b84-98dc-9c3f3a908c15" />
-
 # KiraBilge
 
 ### Kira ve Tüketici Hakları Asistanı
