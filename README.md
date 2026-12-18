@@ -189,4 +189,4 @@ Katkılar memnuniyetle karşılanır. Lisans: yarışma kurallarına uygun olara
 | İsim | Görev |
 |---|---|
 | _Adın_ | Geliştirici |
-| _…_ | _…_ |
+| _Hulusi Eymen Çınar_ | _Talha Avcu_ |
