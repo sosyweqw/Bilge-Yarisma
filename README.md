@@ -1,4 +1,5 @@
-<img width="1024" height="1024" alt="Gemini_Generated_Image_7c90233d09d8532b" src="https://github.com/user-attachments/assets/19991bb3-85ba-40d1-97a6-6e9db50c4fb7" />
+<img width="1254" height="1254" alt="ChatGPT Görseli 18 Ara 2026 22_57_19" src="https://github.com/user-attachments/assets/b028945f-e050-4903-b6b6-473d991a8379" />
+
 
 # KiraBilge
 
