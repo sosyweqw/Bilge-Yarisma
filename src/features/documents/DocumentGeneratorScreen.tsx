@@ -155,7 +155,7 @@ export function DocumentGeneratorScreen() {
   };
 
   return (
-    <ScreenShell edges={['top']}>
+    <ScreenShell edges={['top']} maxWidth={920}>
       <HeaderBar
         title="Hazır Yazı Oluştur"
         subtitle="Birkaç bilgiyle mektubunuzu hazırlayın"

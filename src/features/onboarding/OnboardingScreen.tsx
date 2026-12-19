@@ -10,23 +10,26 @@ import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight } from 'react-nat
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ScreenShell } from '@/components/ui/ScreenShell';
-import { KiraBilgeLogo } from '@/components/ui/KiraBilgeLogo';
+import { HakbilLockup, HakbilLogo } from '@/components/ui/HakbilLogo';
 import { RoleTransitionOverlay } from '@/components/ui/RoleTransitionOverlay';
 import { Button } from '@/components/ui/Button';
 import { GroupedList, HairlineDivider } from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
+import { useResponsive } from '@/hooks/useResponsive';
 import { useAppStore } from '@/stores/useAppStore';
+import { BRAND } from '@/constants/brand';
 import { motion } from '@/theme/tokens';
 import { ROLE_CONFIGS, ROLE_ORDER } from '@/utils/roleConfig';
 import { UserRole } from '@/types';
 import { triggerLightHaptic, triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 
-const STEP_LABELS = ['Hoş geldiniz', 'Size özel ayar', 'Kısa hatırlatma'] as const;
+const STEP_LABELS = ['Hoş geldiniz', 'Profil seçimi', 'Onay'] as const;
 const POPULAR_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Diğer'];
 
 export function OnboardingScreen() {
   const router = useRouter();
   const { colors, typography, radius, isDark } = useTheme();
+  const { isShortHeight, pagePaddingX } = useResponsive();
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
   const setUserRole = useAppStore((s) => s.setUserRole);
   const setUserCity = useAppStore((s) => s.setUserCity);
@@ -85,23 +88,14 @@ export function OnboardingScreen() {
     <ScreenShell edges={['top', 'bottom']}>
       <View style={styles.root}>
         {/* Top Bar */}
-        <View style={[styles.topSection, { borderBottomColor: colors.borderSubtle }]}>
+        <View
+          style={[
+            styles.topSection,
+            { paddingHorizontal: pagePaddingX, borderBottomColor: colors.borderSubtle },
+          ]}
+        >
           <View style={styles.topRow}>
-            <View style={styles.brandLockup}>
-              <KiraBilgeLogo size={26} />
-              <Text
-                style={{
-                  color: colors.textPrimary,
-                  marginLeft: 9,
-                  fontSize: 19,
-                  lineHeight: 23,
-                  letterSpacing: -0.57,
-                }}
-              >
-                <Text style={{ fontWeight: '700' }}>Kira</Text>
-                <Text style={{ fontWeight: '400' }}>Bilge</Text>
-              </Text>
-            </View>
+            <HakbilLockup size={26} fontSize={18} />
             <View style={styles.topActions}>
               <Pressable
                 accessibilityRole="button"
@@ -110,13 +104,12 @@ export function OnboardingScreen() {
                   triggerLightHaptic();
                   setTheme(isDark ? 'light' : 'dark');
                 }}
-                style={({ pressed }) => [
+                style={[
                   styles.themeBtn,
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
-                    borderRadius: radius.full,
-                    opacity: pressed ? 0.78 : 1,
+                    borderRadius: radius.sm,
                   },
                 ]}
               >
@@ -140,11 +133,6 @@ export function OnboardingScreen() {
             </View>
           </View>
 
-          <View style={styles.progressMetaRow}>
-            <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
-              {step + 1} / 3 · {STEP_LABELS[step]}
-            </Text>
-          </View>
           <View style={styles.progressTrack}>
             {[0, 1, 2].map((idx) => (
               <View
@@ -156,81 +144,80 @@ export function OnboardingScreen() {
               />
             ))}
           </View>
+          <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 6 }]}>
+            {step + 1} / 3 · {STEP_LABELS[step]}
+          </Text>
         </View>
 
-        {/* Scrollable Step Body */}
+        {/* Body */}
         <ScrollView
-          contentContainerStyle={styles.scrollBody}
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.scrollBody,
+            {
+              paddingHorizontal: pagePaddingX,
+              justifyContent: 'center',
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {step === 0 ? (
             <Animated.View key="step0" entering={stepEntering} style={styles.stepContent}>
-              <View
+              {!isShortHeight ? <HakbilLogo size={48} /> : null}
+
+              <Text
                 style={[
-                  styles.heroEmblem,
+                  typography.display,
                   {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.accentBorder,
-                    borderRadius: radius.xl,
+                    color: colors.textPrimary,
+                    marginTop: isShortHeight ? 0 : 18,
+                    fontSize: isShortHeight ? 24 : 28,
+                    lineHeight: isShortHeight ? 30 : 34,
                   },
                 ]}
               >
-                <KiraBilgeLogo size={44} />
-              </View>
-
-              <Text style={[typography.display, { color: colors.textPrimary, marginTop: 20 }]}>
-                Kira konularında yanınızda sade bir rehber.
+                {BRAND.slogan}
               </Text>
-              <Text style={[typography.body, { color: colors.textSecondary, marginTop: 10 }]}>
-                Kira artışı hesaplayın, sözleşmenizdeki riskleri görün, itiraz mektubunuzu
-                dakikalar içinde hazırlayın.
+              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 8 }]}>
+                Türkiye’de 15 temel hukuk alanında sade Türkçe, kaynak odaklı yapay zekâ
+                hukuki bilgilendirme platformu.
               </Text>
 
-              <GroupedList style={{ marginTop: 24 }}>
+              <GroupedList style={{ marginTop: isShortHeight ? 14 : 20 }}>
                 {[
                   {
-                    icon: 'percent' as const,
-                    title: 'Yasal kira artışını hemen öğrenin',
-                    desc: 'Eski kiranızı yazın, uygulanabilecek üst sınırı net olarak görün.',
+                    icon: 'message-square' as const,
+                    title: 'Doğrudan genel hukuk asistanı',
+                    desc: `${BRAND.modelLabel} destekli merkez asistanla kaynaklı yanıt alın.`,
                   },
                   {
-                    icon: 'file-text' as const,
-                    title: 'Sözleşmenizdeki tuzakları yakalayın',
-                    desc: 'İmzalamadan önce riskli maddelerin ne anlama geldiğini sade dille okuyun.',
+                    icon: 'grid' as const,
+                    title: '15 temel hukuk alanı',
+                    desc: 'İş, kira, tüketici, ceza, aile, miras, icra ve daha fazlası.',
                   },
                   {
                     icon: 'shield' as const,
-                    title: 'Bilgileriniz sizde kalır',
-                    desc: 'TC kimlik, IBAN ve telefon numaranız cihazınızda otomatik gizlenir.',
+                    title: 'Gizlilik ve şeffaflık',
+                    desc: 'Doğrulanamayan bilgi kesin gibi sunulmaz; verileriniz maskelenir.',
                   },
                 ].map((item, idx) => (
                   <React.Fragment key={item.title}>
-                    {idx > 0 ? <HairlineDivider inset={62} /> : null}
-                    <View style={styles.pointRow}>
+                    {idx > 0 ? <HairlineDivider inset={56} /> : null}
+                    <View style={[styles.pointRow, isShortHeight && { paddingVertical: 10 }]}>
                       <View
                         style={[
                           styles.pointIcon,
                           { backgroundColor: colors.accentSoft, borderRadius: radius.sm },
                         ]}
                       >
-                        <Feather name={item.icon} size={17} color={colors.accentInk} />
+                        <Feather name={item.icon} size={16} color={colors.accentInk} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            typography.bodyMedium,
-                            { color: colors.textPrimary, fontSize: 14.5 },
-                          ]}
-                        >
+                        <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
                           {item.title}
                         </Text>
-                        <Text
-                          style={[
-                            typography.caption,
-                            { color: colors.textSecondary, marginTop: 3 },
-                          ]}
-                        >
+                        <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 2 }]}>
                           {item.desc}
                         </Text>
                       </View>
@@ -244,13 +231,13 @@ export function OnboardingScreen() {
           {step === 1 ? (
             <Animated.View key="step1" entering={stepEntering} style={styles.stepContent}>
               <Text style={[typography.h1, { color: colors.textPrimary }]}>
-                Sizi daha iyi tanıyalım
+                Size göre düzenleyelim
               </Text>
-              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
-                Seçiminize göre ana sayfa, sorular ve şablonlar yeniden düzenlenecek.
+              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+                Seçiminiz ana sayfa ve önerileri belirler.
               </Text>
 
-              <View style={{ gap: 10, marginTop: 20 }}>
+              <View style={{ gap: 8, marginTop: 14 }}>
                 {ROLE_ORDER.map((roleId) => {
                   const config = ROLE_CONFIGS[roleId];
                   const selected = selectedRole === roleId;
@@ -263,17 +250,13 @@ export function OnboardingScreen() {
                         triggerSelectionHaptic();
                         setSelectedRole(roleId);
                       }}
-                      style={({ pressed }) => [
+                      style={[
                         styles.roleCard,
                         {
-                          backgroundColor: pressed
-                            ? colors.surfacePressed
-                            : selected
-                            ? colors.accentSoft
-                            : colors.surface,
+                          backgroundColor: selected ? colors.accentSoft : colors.surface,
                           borderColor: selected ? colors.accent : colors.border,
                           borderWidth: selected ? 1.5 : 1,
-                          borderRadius: radius.lg,
+                          borderRadius: radius.md,
                         },
                       ]}
                     >
@@ -288,25 +271,15 @@ export function OnboardingScreen() {
                       >
                         <Feather
                           name={config.optionIcon}
-                          size={17}
+                          size={16}
                           color={selected ? colors.textInverse : colors.textSecondary}
                         />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            typography.bodyMedium,
-                            { color: colors.textPrimary, fontSize: 15 },
-                          ]}
-                        >
+                        <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
                           {config.optionTitle}
                         </Text>
-                        <Text
-                          style={[
-                            typography.caption,
-                            { color: colors.textSecondary, marginTop: 2 },
-                          ]}
-                        >
+                        <Text numberOfLines={1} style={[typography.micro, { color: colors.textSecondary, marginTop: 1 }]}>
                           {config.optionSubtitle}
                         </Text>
                       </View>
@@ -325,35 +298,8 @@ export function OnboardingScreen() {
                 })}
               </View>
 
-              {/* Live preview of what will change */}
-              <Animated.View
-                key={`preview_${selectedRole}`}
-                entering={FadeInDown.duration(motion.fastMs)}
-                style={[
-                  styles.previewBox,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.accentBorder,
-                    borderRadius: radius.md,
-                  },
-                ]}
-              >
-                <Feather name="sliders" size={14} color={colors.accentInk} />
-                <Text style={[typography.caption, { color: colors.textSecondary, flex: 1, lineHeight: 18 }]}>
-                  <Text style={{ color: colors.accentInk, fontWeight: '600' }}>
-                    {activeRoleConfig.modeBadge}:{' '}
-                  </Text>
-                  {activeRoleConfig.previewSummary}
-                </Text>
-              </Animated.View>
-
-              <Text
-                style={[
-                  typography.captionMedium,
-                  { color: colors.textSecondary, marginTop: 20, marginBottom: 10 },
-                ]}
-              >
-                Hangi şehirde yaşıyorsunuz?
+              <Text style={[typography.captionMedium, { color: colors.textSecondary, marginTop: 14, marginBottom: 8 }]}>
+                Şehir
               </Text>
               <View style={styles.cityGrid}>
                 {POPULAR_CITIES.map((c) => {
@@ -392,28 +338,11 @@ export function OnboardingScreen() {
 
           {step === 2 ? (
             <Animated.View key="step2" entering={stepEntering} style={styles.stepContent}>
-              {/* Confirmed Role Summary */}
-              <View
-                style={[
-                  styles.roleReadyChip,
-                  {
-                    backgroundColor: colors.accentSoft,
-                    borderColor: colors.accentBorder,
-                    borderRadius: radius.md,
-                  },
-                ]}
-              >
-                <Feather name="check-circle" size={15} color={colors.accentInk} />
-                <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
-                  {activeRoleConfig.modeBadge} · {city === 'Diğer' ? 'Türkiye' : city} hazır
-                </Text>
-              </View>
-
-              <Text style={[typography.h1, { color: colors.textPrimary, marginTop: 14 }]}>
-                Kısa bir hatırlatma
+              <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                {activeRoleConfig.modeBadge} · {city === 'Diğer' ? 'Türkiye' : city}
               </Text>
-              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
-                Başlamadan önce bu bilgiyi onaylayın.
+              <Text style={[typography.h1, { color: colors.textPrimary, marginTop: 4 }]}>
+                Yasal hatırlatma
               </Text>
 
               <View
@@ -422,23 +351,15 @@ export function OnboardingScreen() {
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
-                    borderRadius: radius.lg,
-                    marginTop: 20,
+                    borderRadius: radius.md,
+                    marginTop: 14,
                   },
                 ]}
               >
-                <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
-                  Genel bilgilendirme amaçlıdır
-                </Text>
-                <Text
-                  style={[
-                    typography.bodySm,
-                    { color: colors.textSecondary, marginTop: 8, lineHeight: 21 },
-                  ]}
-                >
-                  KiraBilge bir avukat yerine geçmez; size yol göstermek için Türk Borçlar Kanunu’na
-                  dayalı anlaşılır özetler ve yazı taslakları sunar. Dava veya icra gibi resmi
-                  süreçlerde mutlaka bir avukata danışın.
+                <Text style={[typography.bodySm, { color: colors.textSecondary, lineHeight: 21 }]}>
+                  {BRAND.name} bir avukat yerine geçmez; Türk Borçlar Kanunu ve ilgili mevzuata
+                  dayalı anlaşılır özetler ve taslaklar sunar. Dava veya icra süreçlerinde mutlaka
+                  bir avukata danışın.
                 </Text>
               </View>
 
@@ -454,7 +375,7 @@ export function OnboardingScreen() {
                   {
                     borderColor: disclaimerAccepted ? colors.accent : colors.border,
                     backgroundColor: disclaimerAccepted ? colors.accentSoft : colors.surface,
-                    borderRadius: radius.lg,
+                    borderRadius: radius.md,
                   },
                 ]}
               >
@@ -477,131 +398,122 @@ export function OnboardingScreen() {
               </Pressable>
 
               {disclaimerAccepted ? (
-                <Animated.View
-                  entering={FadeInDown.duration(motion.fastMs)}
-                  style={{ marginTop: 20, gap: 8 }}
-                >
-                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                    Doğrudan bir araçla başlamak isterseniz:
-                  </Text>
-                  <View style={styles.shortcutRow}>
-                    <Button
-                      title="Kira Hesapla"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => handleFinish('/calculator')}
-                      style={{ flex: 1 }}
-                    />
-                    <Button
-                      title="Sözleşme Kontrol"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => handleFinish('/contracts')}
-                      style={{ flex: 1 }}
-                    />
-                  </View>
+                <Animated.View entering={FadeInDown.duration(motion.fastMs)} style={styles.shortcutRow}>
+                  <Button
+                    title="Kira Hesapla"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => handleFinish('/calculator')}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title="Sözleşme Kontrol"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => handleFinish('/contracts')}
+                    style={{ flex: 1 }}
+                  />
                 </Animated.View>
               ) : null}
             </Animated.View>
           ) : null}
         </ScrollView>
 
-        {/* Pinned Left (Geri) / Right (İleri) Footer Bar */}
+        {/* Pinned Left (Geri) / Right (İleri) Bar */}
         <View
           style={[
             styles.footerBar,
             {
+              paddingHorizontal: pagePaddingX,
               backgroundColor: colors.bg,
               borderTopColor: colors.borderSubtle,
             },
           ]}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Geri"
-            accessibilityState={{ disabled: step === 0 }}
-            disabled={step === 0}
-            onPress={handleBack}
-            style={({ pressed }) => [
-              styles.navBtn,
-              styles.backBtn,
-              {
-                backgroundColor: pressed ? colors.surfacePressed : colors.surface,
-                borderColor: colors.border,
-                borderRadius: radius.md,
-                opacity: step === 0 ? 0.38 : 1,
-              },
-            ]}
-          >
-            <Feather name="arrow-left" size={17} color={colors.textPrimary} />
-            <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>Geri</Text>
-          </Pressable>
-
-          {step < 2 ? (
+          <View style={styles.footerInner}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="İleri"
-              onPress={handleNext}
-              style={({ pressed }) => [
+              accessibilityLabel="Geri"
+              accessibilityState={{ disabled: step === 0 }}
+              disabled={step === 0}
+              onPress={handleBack}
+              style={[
                 styles.navBtn,
-                styles.nextBtn,
+                styles.backBtn,
                 {
-                  backgroundColor: pressed ? colors.accentHover : colors.accent,
-                  borderRadius: radius.md,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.sm,
+                  opacity: step === 0 ? 0.35 : 1,
                 },
               ]}
             >
-              <Text style={[typography.bodySmMedium, { color: colors.textInverse, fontWeight: '600' }]}>
-                İleri
-              </Text>
-              <Feather name="arrow-right" size={17} color={colors.textInverse} />
+              <Feather name="arrow-left" size={16} color={colors.textPrimary} />
+              <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>Geri</Text>
             </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Başla"
-              accessibilityState={{ disabled: !disclaimerAccepted }}
-              disabled={!disclaimerAccepted}
-              onPress={() => handleFinish('/(tabs)')}
-              style={({ pressed }) => [
-                styles.navBtn,
-                styles.nextBtn,
-                {
-                  backgroundColor: disclaimerAccepted
-                    ? pressed
-                      ? colors.accentHover
-                      : colors.accent
-                    : colors.surfaceElevated,
-                  borderRadius: radius.md,
-                  opacity: disclaimerAccepted ? 1 : 0.5,
-                },
-              ]}
-            >
-              <Text
+
+            {step < 2 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="İleri"
+                onPress={handleNext}
                 style={[
-                  typography.bodySmMedium,
+                  styles.navBtn,
+                  styles.nextBtn,
                   {
-                    color: disclaimerAccepted ? colors.textInverse : colors.textTertiary,
-                    fontWeight: '600',
+                    backgroundColor: colors.accent,
+                    borderRadius: radius.sm,
                   },
                 ]}
               >
-                Başla
-              </Text>
-              <Feather
-                name="check"
-                size={17}
-                color={disclaimerAccepted ? colors.textInverse : colors.textTertiary}
-              />
-            </Pressable>
-          )}
+                <Text style={[typography.bodySmMedium, { color: colors.textInverse, fontWeight: '600' }]}>
+                  İleri
+                </Text>
+                <Feather name="arrow-right" size={16} color={colors.textInverse} />
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Başla"
+                accessibilityState={{ disabled: !disclaimerAccepted }}
+                disabled={!disclaimerAccepted}
+                onPress={() => handleFinish('/(tabs)')}
+                style={[
+                  styles.navBtn,
+                  styles.nextBtn,
+                  {
+                    backgroundColor: disclaimerAccepted ? colors.accent : colors.surfaceElevated,
+                    borderRadius: radius.sm,
+                    opacity: disclaimerAccepted ? 1 : 0.5,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    typography.bodySmMedium,
+                    {
+                      color: disclaimerAccepted ? colors.textInverse : colors.textTertiary,
+                      fontWeight: '600',
+                    },
+                  ]}
+                >
+                  Başla
+                </Text>
+                <Feather
+                  name="check"
+                  size={16}
+                  color={disclaimerAccepted ? colors.textInverse : colors.textTertiary}
+                />
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
 
       <RoleTransitionOverlay
         visible={isPreparingRole}
         role={selectedRole}
-        durationMs={2100}
+        durationMs={1900}
         onComplete={handleRoleSetupDone}
       />
     </ScreenShell>
@@ -611,21 +523,22 @@ export function OnboardingScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  flex: {
+    flex: 1,
+    minHeight: 0,
   },
   topSection: {
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
     borderBottomWidth: 1,
+    flexShrink: 0,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  brandLockup: {
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   topActions: {
     flexDirection: 'row',
@@ -633,19 +546,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   themeBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  progressMetaRow: {
-    marginTop: 16,
-    marginBottom: 8,
-  },
   progressTrack: {
     flexDirection: 'row',
     gap: 6,
+    marginTop: 12,
   },
   progressSegment: {
     flex: 1,
@@ -654,32 +564,23 @@ const styles = StyleSheet.create({
   },
   scrollBody: {
     flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 22,
-    paddingBottom: 24,
+    paddingVertical: 14,
   },
   stepContent: {
-    maxWidth: 560,
+    maxWidth: 520,
     width: '100%',
     alignSelf: 'center',
   },
-  heroEmblem: {
-    width: 72,
-    height: 72,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   pointRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 12,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 11,
   },
   pointIcon: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -687,69 +588,51 @@ const styles = StyleSheet.create({
   roleCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 15,
-    gap: 12,
+    padding: 13,
+    gap: 11,
   },
   radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioInner: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 5,
-  },
-  previewBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 11,
-    marginTop: 14,
   },
   cityGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 7,
   },
   cityChip: {
     borderWidth: 1,
-    paddingHorizontal: 14,
-    minHeight: 38,
+    paddingHorizontal: 12,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roleReadyChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 7,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
   legalBlock: {
     borderWidth: 1,
-    padding: 16,
+    padding: 15,
   },
   consentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 11,
     borderWidth: 1,
-    padding: 15,
-    marginTop: 16,
-    minHeight: 56,
+    padding: 13,
+    marginTop: 12,
+    minHeight: 50,
   },
   checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -757,24 +640,27 @@ const styles = StyleSheet.create({
   shortcutRow: {
     flexDirection: 'row',
     gap: 8,
+    marginTop: 14,
   },
   footerBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
     borderTopWidth: 1,
+    paddingTop: 10,
+    paddingBottom: 12,
+    flexShrink: 0,
+  },
+  footerInner: {
+    maxWidth: 520,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 10,
   },
   navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 50,
-    gap: 8,
-    paddingHorizontal: 18,
+    height: 46,
+    gap: 7,
   },
   backBtn: {
     flex: 1,

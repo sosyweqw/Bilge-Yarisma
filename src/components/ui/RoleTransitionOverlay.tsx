@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
-import { KiraBilgeLogo } from '@/components/ui/KiraBilgeLogo';
+import { HakbilLogo } from '@/components/ui/HakbilLogo';
 import { useTheme } from '@/hooks/useTheme';
 import { ROLE_CONFIGS } from '@/utils/roleConfig';
 import { UserRole } from '@/types';
@@ -92,7 +92,7 @@ export function RoleTransitionOverlay({
               },
             ]}
           >
-            <KiraBilgeLogo size={42} />
+            <HakbilLogo size={42} />
             <View
               style={[
                 styles.roleCornerIcon,

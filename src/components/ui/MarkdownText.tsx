@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 
 interface MarkdownTextProps {
@@ -7,8 +7,13 @@ interface MarkdownTextProps {
   color?: string;
 }
 
-function renderInlineBold(line: string, baseColor: string, boldColor: string) {
-  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+function renderInline(
+  line: string,
+  baseColor: string,
+  boldColor: string,
+  linkColor: string
+) {
+  const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)]+\))/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
@@ -24,6 +29,18 @@ function renderInlineBold(line: string, baseColor: string, boldColor: string) {
         </Text>
       );
     }
+    const linkMatch = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/);
+    if (linkMatch) {
+      return (
+        <Text
+          key={idx}
+          onPress={() => void Linking.openURL(linkMatch[2])}
+          style={{ color: linkColor, textDecorationLine: 'underline', fontWeight: '500' }}
+        >
+          {linkMatch[1]}
+        </Text>
+      );
+    }
     return (
       <Text key={idx} style={{ color: baseColor }}>
         {part}
@@ -33,7 +50,7 @@ function renderInlineBold(line: string, baseColor: string, boldColor: string) {
 }
 
 export function MarkdownText({ content, color }: MarkdownTextProps) {
-  const { colors, typography } = useTheme();
+  const { colors, typography, radius } = useTheme();
   const baseColor = color ?? colors.textPrimary;
   const blocks = content.split(/\n/);
 
@@ -45,9 +62,32 @@ export function MarkdownText({ content, color }: MarkdownTextProps) {
           return <View key={index} style={styles.spacer} />;
         }
 
+        if (line.startsWith('> ')) {
+          return (
+            <View
+              key={index}
+              style={[
+                styles.lawBox,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                  borderRadius: radius.sm,
+                },
+              ]}
+            >
+              <Text style={[typography.bodySm, { color: baseColor, lineHeight: 20 }]}>
+                {renderInline(line.slice(2), baseColor, colors.textPrimary, colors.accentInk)}
+              </Text>
+            </View>
+          );
+        }
+
         if (line.startsWith('### ')) {
           return (
-            <Text key={index} style={[typography.h3, { color: colors.textPrimary, marginTop: 6 }]}>
+            <Text
+              key={index}
+              style={[typography.captionMedium, { color: colors.accentInk, marginTop: 8, letterSpacing: 0.1 }]}
+            >
               {line.slice(4)}
             </Text>
           );
@@ -55,7 +95,7 @@ export function MarkdownText({ content, color }: MarkdownTextProps) {
 
         if (line.startsWith('## ')) {
           return (
-            <Text key={index} style={[typography.h2, { color: colors.textPrimary, marginTop: 6 }]}>
+            <Text key={index} style={[typography.h3, { color: colors.textPrimary, marginTop: 8 }]}>
               {line.slice(3)}
             </Text>
           );
@@ -65,16 +105,16 @@ export function MarkdownText({ content, color }: MarkdownTextProps) {
           return (
             <View key={index} style={styles.bulletRow}>
               <Text style={[styles.bulletGlyph, { color: colors.accentInk }]}>•</Text>
-              <Text style={[typography.body, styles.bulletText, { color: baseColor }]}>
-                {renderInlineBold(line.slice(2), baseColor, colors.textPrimary)}
+              <Text style={[typography.bodySm, styles.bulletText, { color: baseColor, lineHeight: 21 }]}>
+                {renderInline(line.slice(2), baseColor, colors.textPrimary, colors.accentInk)}
               </Text>
             </View>
           );
         }
 
         return (
-          <Text key={index} style={[typography.body, { color: baseColor }]}>
-            {renderInlineBold(line, baseColor, colors.textPrimary)}
+          <Text key={index} style={[typography.bodySm, { color: baseColor, lineHeight: 21 }]}>
+            {renderInline(line, baseColor, colors.textPrimary, colors.accentInk)}
           </Text>
         );
       })}
@@ -89,6 +129,12 @@ const styles = StyleSheet.create({
   spacer: {
     height: 6,
   },
+  lawBox: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginVertical: 3,
+  },
   bulletRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -97,7 +143,7 @@ const styles = StyleSheet.create({
   },
   bulletGlyph: {
     fontSize: 15,
-    lineHeight: 22,
+    lineHeight: 21,
     marginRight: 8,
     fontWeight: '700',
   },

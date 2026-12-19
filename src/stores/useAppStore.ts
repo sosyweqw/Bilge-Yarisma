@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BackendHealthStatus, DocumentTemplateId, UserRole } from '@/types';
+import { BackendHealthStatus, DocumentTemplateId, LegalDomainId, UserRole } from '@/types';
 import { PaletteId, ThemeMode } from '@/theme/tokens';
 import {
   deleteSecureItem,
@@ -18,6 +18,7 @@ interface PersistedPrefs {
   mockMode: boolean;
   userRole: UserRole;
   userCity: string;
+  favoriteDomains?: LegalDomainId[];
 }
 
 interface PendingDraftPreset {
@@ -25,8 +26,16 @@ interface PendingDraftPreset {
   fields: Record<string, string>;
 }
 
-interface AppState extends PersistedPrefs {
+interface AppState {
   hydrated: boolean;
+  theme: ThemeMode;
+  palette: PaletteId;
+  onboardingCompleted: boolean;
+  mockMode: boolean;
+  userRole: UserRole;
+  userCity: string;
+  favoriteDomains: LegalDomainId[];
+  activeDomainId: LegalDomainId | null;
   apiBaseUrl: string;
   backendStatus: BackendHealthStatus;
   pendingQuestion: string | null;
@@ -39,6 +48,8 @@ interface AppState extends PersistedPrefs {
   resetOnboarding: () => void;
   setUserRole: (role: UserRole) => void;
   setUserCity: (city: string) => void;
+  setActiveDomain: (domainId: LegalDomainId | null) => void;
+  toggleFavoriteDomain: (domainId: LegalDomainId) => void;
   setApiBaseUrl: (url: string) => Promise<void>;
   setMockMode: (enabled: boolean) => void;
   setBackendStatus: (status: BackendHealthStatus) => void;
@@ -71,6 +82,7 @@ export const useAppStore = create<AppState>((set, get) => {
       mockMode: s.mockMode,
       userRole: s.userRole,
       userCity: s.userCity,
+      favoriteDomains: s.favoriteDomains,
       ...overrides,
     });
   };
@@ -83,6 +95,8 @@ export const useAppStore = create<AppState>((set, get) => {
     mockMode: envMockMode,
     userRole: 'kiraci',
     userCity: 'İstanbul',
+    favoriteDomains: ['kira', 'tuketici', 'is'],
+    activeDomainId: null,
     apiBaseUrl: envApiBaseUrl,
     backendStatus: {
       state: envMockMode ? 'mock' : 'unconfigured',
@@ -112,11 +126,12 @@ export const useAppStore = create<AppState>((set, get) => {
           mockMode: nextMock,
           userRole: parsed.userRole ?? 'kiraci',
           userCity: parsed.userCity ?? 'İstanbul',
+          favoriteDomains: parsed.favoriteDomains ?? ['kira', 'tuketici', 'is'],
           apiBaseUrl: nextApiUrl,
           backendStatus: nextMock
             ? {
                 state: 'mock',
-                message: 'Örnek Mod etkin (canlı BİLGE bağlantısı değildir)',
+                message: 'Örnek Mod etkin (canlı BİLGE-9B bağlantısı değildir)',
               }
             : {
                 state: 'unconfigured',
@@ -161,6 +176,17 @@ export const useAppStore = create<AppState>((set, get) => {
       saveCurrentPrefs({ userCity });
     },
 
+    setActiveDomain: (activeDomainId) => set({ activeDomainId }),
+
+    toggleFavoriteDomain: (domainId) => {
+      const current = get().favoriteDomains;
+      const next = current.includes(domainId)
+        ? current.filter((d) => d !== domainId)
+        : [...current, domainId];
+      set({ favoriteDomains: next });
+      saveCurrentPrefs({ favoriteDomains: next });
+    },
+
     setApiBaseUrl: async (url) => {
       const cleaned = url.trim().replace(/\/+$/, '');
       set({ apiBaseUrl: cleaned });
@@ -175,7 +201,7 @@ export const useAppStore = create<AppState>((set, get) => {
       set({
         mockMode,
         backendStatus: mockMode
-          ? { state: 'mock', message: 'Örnek Mod etkin (canlı BİLGE bağlantısı değildir)' }
+          ? { state: 'mock', message: 'Örnek Mod etkin (canlı BİLGE-9B bağlantısı değildir)' }
           : {
               state: 'unconfigured',
               message: get().apiBaseUrl ? 'Bağlantıyı test edin' : 'API_BASE_URL tanımlanmadı',
@@ -199,6 +225,8 @@ export const useAppStore = create<AppState>((set, get) => {
         mockMode: true,
         userRole: 'kiraci',
         userCity: 'İstanbul',
+        favoriteDomains: ['kira', 'tuketici', 'is'],
+        activeDomainId: null,
         apiBaseUrl: '',
         backendStatus: {
           state: 'mock',

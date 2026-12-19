@@ -188,7 +188,7 @@ export function ContractAnalysisScreen() {
   const otherCount = (result?.risks.length ?? 0) - highCount - medCount;
 
   return (
-    <ScreenShell edges={['top']}>
+    <ScreenShell edges={['top']} maxWidth={920}>
       <HeaderBar
         title="Sözleşme Kontrolü"
         subtitle="Riskli maddeleri saniyeler içinde bulun"

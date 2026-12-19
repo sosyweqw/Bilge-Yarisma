@@ -1,6 +1,23 @@
 export type ConfidenceLevel = 'yuksek' | 'orta' | 'dusuk';
 export type RiskLevel = 'yuksek' | 'orta' | 'dusuk' | 'bilgi';
 export type UserRole = 'kiraci' | 'ev_sahibi' | 'sozlesme_oncesi';
+export type LegalDomainId =
+  | 'anayasa'
+  | 'ceza'
+  | 'medeni'
+  | 'borclar'
+  | 'is'
+  | 'ticaret'
+  | 'idare'
+  | 'vergi'
+  | 'tuketici'
+  | 'aile'
+  | 'miras'
+  | 'kira'
+  | 'fikri'
+  | 'bilisim'
+  | 'icra';
+
 export type DocumentTemplateId =
   | 'depozito_iade'
   | 'kira_artis_itiraz'
@@ -20,6 +37,7 @@ export interface AssistantMessage {
   role: 'user' | 'assistant';
   content: string;
   createdAt: string;
+  domainId?: LegalDomainId | null;
   citations?: LegalCitation[];
   confidence?: ConfidenceLevel;
   confidenceReason?: string;
@@ -29,10 +47,22 @@ export interface AssistantMessage {
   error?: string;
 }
 
+export interface SavedAnswerRecord {
+  id: string;
+  conversationId: string;
+  messageId: string;
+  question: string;
+  answer: string;
+  domainId?: LegalDomainId | null;
+  citations?: LegalCitation[];
+  createdAt: string;
+}
+
 export interface ConversationThread {
   id: string;
   title: string;
   updatedAt: string;
+  domainId?: LegalDomainId | null;
   messages: AssistantMessage[];
 }
 
@@ -116,7 +146,7 @@ export interface BackendHealthStatus {
   version?: string;
 }
 
-export type HistoryItemKind = 'all' | 'assistant' | 'contract' | 'calculator' | 'document';
+export type HistoryItemKind = 'all' | 'assistant' | 'saved' | 'contract' | 'calculator' | 'document';
 
 export interface AuthUser {
   id: string;

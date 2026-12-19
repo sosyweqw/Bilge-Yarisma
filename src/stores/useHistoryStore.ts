@@ -5,7 +5,9 @@ import {
   ContractAnalysisResult,
   ConversationThread,
   GeneratedDocumentRecord,
+  LegalDomainId,
   RentCalculationResult,
+  SavedAnswerRecord,
 } from '@/types';
 import { createId } from '@/utils/formatters';
 
@@ -16,19 +18,33 @@ interface PersistedHistory {
   contractAnalyses: ContractAnalysisResult[];
   calculations: RentCalculationResult[];
   documents: GeneratedDocumentRecord[];
+  savedAnswers?: SavedAnswerRecord[];
 }
 
-interface HistoryState extends PersistedHistory {
+interface HistoryState {
   hydrated: boolean;
+  conversations: ConversationThread[];
+  contractAnalyses: ContractAnalysisResult[];
+  calculations: RentCalculationResult[];
+  documents: GeneratedDocumentRecord[];
+  savedAnswers: SavedAnswerRecord[];
   activeConversationId: string | null;
 
   hydrate: () => Promise<void>;
-  startNewConversation: () => string;
+  startNewConversation: (domainId?: LegalDomainId | null) => string;
   setActiveConversation: (id: string | null) => void;
-  appendMessage: (conversationId: string, message: AssistantMessage, initialTitle?: string) => void;
+  appendMessage: (
+    conversationId: string,
+    message: AssistantMessage,
+    initialTitle?: string,
+    domainId?: LegalDomainId | null
+  ) => void;
   replaceLastAssistantError: (conversationId: string, errorText: string) => void;
   deleteConversation: (id: string) => void;
   restoreConversation: (thread: ConversationThread) => void;
+  toggleSaveAnswer: (record: Omit<SavedAnswerRecord, 'id' | 'createdAt'>) => boolean;
+  deleteSavedAnswer: (id: string) => void;
+  restoreSavedAnswer: (record: SavedAnswerRecord) => void;
   addContractAnalysis: (analysis: ContractAnalysisResult) => void;
   deleteContractAnalysis: (id: string) => void;
   addCalculation: (result: RentCalculationResult) => void;
@@ -52,6 +68,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   contractAnalyses: [],
   calculations: [],
   documents: [],
+  savedAnswers: [],
   activeConversationId: null,
 
   hydrate: async () => {
@@ -65,6 +82,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
           contractAnalyses: parsed.contractAnalyses ?? [],
           calculations: parsed.calculations ?? [],
           documents: parsed.documents ?? [],
+          savedAnswers: parsed.savedAnswers ?? [],
         });
         return;
       }
@@ -82,7 +100,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
 
   setActiveConversation: (activeConversationId) => set({ activeConversationId }),
 
-  appendMessage: (conversationId, message, initialTitle) => {
+  appendMessage: (conversationId, message, initialTitle, domainId) => {
     const s = get();
     const existing = s.conversations.find((c) => c.id === conversationId);
     const now = new Date().toISOString();
@@ -95,6 +113,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
             ? {
                 ...c,
                 updatedAt: now,
+                domainId: domainId !== undefined ? domainId : c.domainId,
                 messages: [...c.messages, message],
               }
             : c
@@ -109,6 +128,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
           id: conversationId,
           title: cleanTitle,
           updatedAt: now,
+          domainId: domainId ?? null,
           messages: [message],
         },
         ...s.conversations,
@@ -121,6 +141,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -148,6 +169,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -163,6 +185,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -178,6 +201,63 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
+    });
+  },
+
+  toggleSaveAnswer: (record) => {
+    const s = get();
+    const exists = s.savedAnswers.find((a) => a.messageId === record.messageId);
+    let next: SavedAnswerRecord[];
+    let saved = false;
+    if (exists) {
+      next = s.savedAnswers.filter((a) => a.messageId !== record.messageId);
+    } else {
+      saved = true;
+      next = [
+        {
+          ...record,
+          id: createId('saved'),
+          createdAt: new Date().toISOString(),
+        },
+        ...s.savedAnswers,
+      ].slice(0, 60);
+    }
+    set({ savedAnswers: next });
+    void saveHistory({
+      conversations: s.conversations,
+      contractAnalyses: s.contractAnalyses,
+      calculations: s.calculations,
+      documents: s.documents,
+      savedAnswers: next,
+    });
+    return saved;
+  },
+
+  deleteSavedAnswer: (id) => {
+    const s = get();
+    const next = s.savedAnswers.filter((a) => a.id !== id);
+    set({ savedAnswers: next });
+    void saveHistory({
+      conversations: s.conversations,
+      contractAnalyses: s.contractAnalyses,
+      calculations: s.calculations,
+      documents: s.documents,
+      savedAnswers: next,
+    });
+  },
+
+  restoreSavedAnswer: (record) => {
+    const s = get();
+    if (s.savedAnswers.some((a) => a.id === record.id)) return;
+    const next = [record, ...s.savedAnswers].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    set({ savedAnswers: next });
+    void saveHistory({
+      conversations: s.conversations,
+      contractAnalyses: s.contractAnalyses,
+      calculations: s.calculations,
+      documents: s.documents,
+      savedAnswers: next,
     });
   },
 
@@ -190,6 +270,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: next,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -202,6 +283,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: next,
       calculations: s.calculations,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -214,6 +296,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: next,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -226,6 +309,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: next,
       documents: s.documents,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -238,6 +322,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: next,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -250,6 +335,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: s.contractAnalyses,
       calculations: s.calculations,
       documents: next,
+      savedAnswers: s.savedAnswers,
     });
   },
 
@@ -260,6 +346,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       contractAnalyses: [],
       calculations: [],
       documents: [],
+      savedAnswers: [],
       activeConversationId: null,
     });
   },

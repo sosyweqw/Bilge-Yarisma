@@ -1,173 +1,431 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
-import { HeaderBar } from '@/components/ui/HeaderBar';
-import {
-  DisclaimerBanner,
-  GroupedList,
-  HairlineDivider,
-  ListRow,
-  SectionHeader,
-} from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
+import { useResponsive } from '@/hooks/useResponsive';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
+import {
+  GLOSSARY_ENTRIES,
+  KNOWLEDGE_CATEGORIES,
+  KNOWLEDGE_ITEMS,
+  KnowledgeCategoryId,
+  OFFICIAL_RESOURCES,
+} from '@/constants/knowledgeHub';
+import { getLegalDomainById } from '@/constants/legalDomains';
 import { motion } from '@/theme/tokens';
-import { DOCUMENT_TEMPLATES } from '@/utils/petitionTemplates';
-import { ROLE_CONFIGS } from '@/utils/roleConfig';
-import { triggerLightHaptic } from '@/utils/haptics';
+import { triggerLightHaptic, triggerSelectionHaptic } from '@/utils/haptics';
 
+/**
+ * HAKBİL 2.0 Keşfet — Hukuki Bilgi Merkezi
+ * 6 kategori: Mevzuat Özeti, Hukuki Rehberler, Haklarını Öğren, SSS, Terimler Sözlüğü, Örnek Senaryolar
+ * + Mevcut pratik araçlar (Kira Artışı Hesaplayıcı, Sözleşme Analizi, Belge Oluşturucu)
+ */
 export function DocumentsHubScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { colors, typography, radius, sizes } = useTheme();
-  const userRole = useAppStore((s) => s.userRole);
-  const setPendingDraftPreset = useAppStore((s) => s.setPendingDraftPreset);
+  const { colors, typography, radius } = useTheme();
+  const { isDesktop, isTablet, pagePaddingX, isShortHeight } = useResponsive();
+  const setPendingQuestion = useAppStore((s) => s.setPendingQuestion);
+  const setActiveDomain = useAppStore((s) => s.setActiveDomain);
+
   const contractCount = useHistoryStore((s) => s.contractAnalyses.length);
   const calcCount = useHistoryStore((s) => s.calculations.length);
   const docCount = useHistoryStore((s) => s.documents.length);
 
-  const roleConfig = ROLE_CONFIGS[userRole];
-  const orderedTemplates = roleConfig.templateOrder
-    .map((id) => DOCUMENT_TEMPLATES.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t));
+  const [activeCategory, setActiveCategory] = useState<KnowledgeCategoryId | 'all'>('all');
+  const isTwoCol = isDesktop || isTablet;
 
-  const featuredIsContracts = roleConfig.featuredTool === 'contracts';
+  const filteredItems = useMemo(() => {
+    if (activeCategory === 'all') return KNOWLEDGE_ITEMS;
+    if (activeCategory === 'sozluk') return [];
+    return KNOWLEDGE_ITEMS.filter((i) => i.category === activeCategory);
+  }, [activeCategory]);
+
+  const showGlossary = activeCategory === 'all' || activeCategory === 'sozluk';
+
+  const tools = [
+    {
+      id: 'calculator',
+      icon: 'percent' as const,
+      title: 'Kira Artışı Hesaplayıcı',
+      meta: `TBK m. 344 · ${calcCount} kayıt`,
+      route: '/calculator' as const,
+    },
+    {
+      id: 'contracts',
+      icon: 'file-text' as const,
+      title: 'Sözleşme Analizi',
+      meta: `Risk tarama · ${contractCount} kayıt`,
+      route: '/contracts' as const,
+    },
+    {
+      id: 'generator',
+      icon: 'edit-3' as const,
+      title: 'Belge Oluşturucu',
+      meta: `Taslak metin · ${docCount} kayıt`,
+      route: '/documents/generator' as const,
+    },
+  ];
 
   return (
     <ScreenShell edges={['top']}>
-      <HeaderBar title="Belgeler" subtitle={roleConfig.documentsSubtitle} />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: sizes.tabBarBottomClearance + Math.max(insets.bottom, 0) },
+      <View
+        style={[
+          styles.root,
+          { paddingHorizontal: pagePaddingX, paddingTop: isDesktop ? 24 : isShortHeight ? 10 : 16 },
         ]}
-        showsVerticalScrollIndicator={false}
       >
-        {/* Role-aware Featured Highlight Card */}
-        <Animated.View entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              triggerLightHaptic();
-              router.push(featuredIsContracts ? '/contracts' : '/calculator');
-            }}
-            style={({ pressed }) => [
-              styles.featuredCard,
-              {
-                backgroundColor: pressed ? colors.surfacePressed : colors.accentSoft,
-                borderColor: colors.accentBorder,
-                borderRadius: radius.lg,
-              },
-            ]}
+        <View style={[styles.topArea, isDesktop && styles.desktopMax]}>
+          <View style={styles.header}>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>Keşfet</Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+              Kaynaklı hukuki rehberler, terimler sözlüğü ve araçlar
+            </Text>
+          </View>
+
+          {/* Filter Strip */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterStrip}
           >
-            <View
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                triggerSelectionHaptic();
+                setActiveCategory('all');
+              }}
               style={[
-                styles.featuredIcon,
-                { backgroundColor: colors.accent, borderRadius: radius.md },
+                styles.filterTab,
+                {
+                  backgroundColor: activeCategory === 'all' ? colors.accent : colors.surface,
+                  borderColor: activeCategory === 'all' ? colors.accent : colors.border,
+                  borderRadius: radius.sm,
+                },
               ]}
             >
-              <Feather
-                name={featuredIsContracts ? 'file-text' : 'percent'}
-                size={20}
-                color={colors.textInverse}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                {roleConfig.featuredTitle}
+              <Text
+                style={[
+                  typography.captionMedium,
+                  { color: activeCategory === 'all' ? colors.textInverse : colors.textSecondary },
+                ]}
+              >
+                Tümü
               </Text>
-              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 3 }]}>
-                {roleConfig.featuredSubtitle} · {featuredIsContracts ? contractCount : calcCount} kayıt
-              </Text>
-            </View>
-            <Feather name="arrow-up-right" size={18} color={colors.accentInk} />
-          </Pressable>
-        </Animated.View>
-
-        <Animated.View
-          entering={FadeInDown.delay(45).duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
-          style={{ marginTop: 26 }}
-        >
-          <SectionHeader title="Araçlar" />
-          <GroupedList>
-            <ListRow
-              icon={featuredIsContracts ? 'percent' : 'file-text'}
-              title={featuredIsContracts ? 'Kira Artışı Hesaplayıcı' : 'Sözleşme Analizi'}
-              subtitle={
-                featuredIsContracts
-                  ? `TBK m. 344 kapsamında yasal üst sınır · ${calcCount} kayıt`
-                  : `PDF, görsel veya metinde riskli madde taraması · ${contractCount} kayıt`
-              }
-              onPress={() => {
-                triggerLightHaptic();
-                router.push(featuredIsContracts ? '/calculator' : '/contracts');
-              }}
-            />
-            <HairlineDivider inset={62} />
-            <ListRow
-              icon="edit-3"
-              title="Belge Oluşturucu"
-              subtitle={`Düzenlenebilir ihtar ve talep taslakları · ${docCount} taslak`}
-              onPress={() => {
-                triggerLightHaptic();
-                router.push('/documents/generator');
-              }}
-            />
-          </GroupedList>
-        </Animated.View>
-
-        <Animated.View
-          entering={FadeInDown.delay(85).duration(motion.slowMs).easing(Easing.out(Easing.cubic))}
-          style={{ marginTop: 26 }}
-        >
-          <SectionHeader title={`${roleConfig.modeBadge} için öne çıkan şablonlar`} />
-          <GroupedList>
-            {orderedTemplates.map((tpl, idx) => (
-              <React.Fragment key={tpl.id}>
-                {idx > 0 ? <HairlineDivider inset={14} /> : null}
-                <ListRow
-                  title={tpl.title}
-                  subtitle={tpl.legalBasis}
+            </Pressable>
+            {KNOWLEDGE_CATEGORIES.map((cat) => {
+              const active = activeCategory === cat.id;
+              return (
+                <Pressable
+                  key={cat.id}
+                  accessibilityRole="button"
                   onPress={() => {
-                    triggerLightHaptic();
-                    setPendingDraftPreset({ templateId: tpl.id, fields: {} });
-                    router.push('/documents/generator');
+                    triggerSelectionHaptic();
+                    setActiveCategory(cat.id);
                   }}
-                />
-              </React.Fragment>
-            ))}
-          </GroupedList>
-        </Animated.View>
-
-        <View style={{ marginTop: 26 }}>
-          <DisclaimerBanner />
+                  style={[
+                    styles.filterTab,
+                    {
+                      backgroundColor: active ? colors.accent : colors.surface,
+                      borderColor: active ? colors.accent : colors.border,
+                      borderRadius: radius.sm,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      typography.captionMedium,
+                      { color: active ? colors.textInverse : colors.textSecondary },
+                    ]}
+                  >
+                    {cat.shortLabel}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
-      </ScrollView>
+
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[styles.scrollInner, isDesktop && styles.desktopMax]}
+          showsVerticalScrollIndicator={false}
+        >
+          <Animated.View
+            entering={FadeInDown.duration(motion.fastMs).easing(Easing.out(Easing.cubic))}
+            style={[styles.layout, isTwoCol ? styles.layoutRow : styles.layoutCol]}
+          >
+            {/* Main Column: Knowledge Items & Glossary */}
+            <View style={[isTwoCol && { flex: 1.45 }, { gap: 16 }]}>
+              {filteredItems.length > 0 ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                    Bilgi merkezi
+                  </Text>
+                  <View
+                    style={[
+                      styles.group,
+                      { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
+                    ]}
+                  >
+                    {filteredItems.map((item, idx) => {
+                      const domain = getLegalDomainById(item.domainId);
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          onPress={() => {
+                            triggerLightHaptic();
+                            setActiveDomain(item.domainId);
+                            setPendingQuestion(item.prompt);
+                            router.push('/(tabs)/assistant');
+                          }}
+                          style={({ pressed }) => [
+                            styles.knowledgeRow,
+                            idx > 0 && { borderTopWidth: 1, borderTopColor: colors.borderSubtle },
+                            { backgroundColor: pressed ? colors.surfacePressed : 'transparent' },
+                          ]}
+                        >
+                          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                            <Text style={[typography.micro, { color: colors.accentInk, fontWeight: '600' }]}>
+                              {domain?.shortName ?? 'Genel Hukuk'}
+                            </Text>
+                            <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                              {item.title}
+                            </Text>
+                            <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 18 }]}>
+                              {item.summary}
+                            </Text>
+                            <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 2 }]}>
+                              {item.source}
+                            </Text>
+                          </View>
+                          <Feather name="arrow-up-right" size={14} color={colors.accentInk} />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {showGlossary ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                    Hukuki terimler sözlüğü
+                  </Text>
+                  <View
+                    style={[
+                      styles.group,
+                      { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
+                    ]}
+                  >
+                    {GLOSSARY_ENTRIES.map((g, idx) => {
+                      const domain = getLegalDomainById(g.domainId);
+                      return (
+                        <View
+                          key={g.term}
+                          style={[
+                            styles.glossaryRow,
+                            idx > 0 && { borderTopWidth: 1, borderTopColor: colors.borderSubtle },
+                          ]}
+                        >
+                          <View style={styles.glossaryHead}>
+                            <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                              {g.term}
+                            </Text>
+                            <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                              {domain?.shortName}
+                            </Text>
+                          </View>
+                          <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2, lineHeight: 18 }]}>
+                            {g.definition}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Secondary Column: Practical Tools & Official Resources */}
+            <View style={[isTwoCol && { flex: 0.9 }, { gap: 16 }]}>
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                  Pratik araçlar
+                </Text>
+                <View
+                  style={[
+                    styles.group,
+                    { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
+                  ]}
+                >
+                  {tools.map((tool, idx) => (
+                    <Pressable
+                      key={tool.id}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        triggerLightHaptic();
+                        router.push(tool.route);
+                      }}
+                      style={({ pressed }) => [
+                        styles.row,
+                        idx > 0 && { borderTopWidth: 1, borderTopColor: colors.borderSubtle },
+                        { backgroundColor: pressed ? colors.surfacePressed : 'transparent' },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.iconBox,
+                          {
+                            backgroundColor: idx === 0 ? colors.accentSoft : colors.surfaceElevated,
+                            borderRadius: radius.sm,
+                          },
+                        ]}
+                      >
+                        <Feather
+                          name={tool.icon}
+                          size={15}
+                          color={idx === 0 ? colors.accentInk : colors.textSecondary}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                          {tool.title}
+                        </Text>
+                        <Text numberOfLines={1} style={[typography.micro, { color: colors.textTertiary, marginTop: 2 }]}>
+                          {tool.meta}
+                        </Text>
+                      </View>
+                      <Feather name="chevron-right" size={14} color={colors.textTertiary} />
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                  Resmî mevzuat kaynakları
+                </Text>
+                <View
+                  style={[
+                    styles.group,
+                    { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
+                  ]}
+                >
+                  {OFFICIAL_RESOURCES.map((res, idx) => (
+                    <Pressable
+                      key={res.url}
+                      accessibilityRole="link"
+                      onPress={() => void Linking.openURL(res.url)}
+                      style={({ pressed }) => [
+                        styles.row,
+                        idx > 0 && { borderTopWidth: 1, borderTopColor: colors.borderSubtle },
+                        { backgroundColor: pressed ? colors.surfacePressed : 'transparent' },
+                      ]}
+                    >
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                          {res.label}
+                        </Text>
+                        <Text numberOfLines={1} style={[typography.micro, { color: colors.textTertiary, marginTop: 1 }]}>
+                          {res.meta}
+                        </Text>
+                      </View>
+                      <Feather name="external-link" size={13} color={colors.accentInk} />
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </View>
+          </Animated.View>
+        </ScrollView>
+      </View>
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
+  root: {
+    flex: 1,
+    overflow: 'hidden',
   },
-  featuredCard: {
+  topArea: {
+    flexShrink: 0,
+    gap: 10,
+    paddingBottom: 12,
+    width: '100%',
+  },
+  desktopMax: {
+    maxWidth: 1120,
+    width: '100%',
+  },
+  header: {
+    flexShrink: 0,
+  },
+  filterStrip: {
+    gap: 8,
+    paddingRight: 4,
+  },
+  filterTab: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 34,
+    justifyContent: 'center',
+  },
+  flex: {
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollInner: {
+    paddingBottom: 22,
+  },
+  layout: {
+    gap: 16,
+  },
+  layoutRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  layoutCol: {
+    flexDirection: 'column',
+  },
+  group: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  knowledgeRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 14,
+  },
+  glossaryRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  glossaryHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    padding: 16,
-    gap: 14,
+    gap: 11,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    minHeight: 50,
   },
-  featuredIcon: {
-    width: 44,
-    height: 44,
+  iconBox: {
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

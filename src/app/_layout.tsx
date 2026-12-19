@@ -10,6 +10,7 @@ import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTheme } from '@/hooks/useTheme';
 import { motion } from '@/theme/tokens';
+import { BRAND } from '@/constants/brand';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,11 +44,13 @@ function RootNavigator() {
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.title = `${BRAND.name} — ${BRAND.slogan}`;
+      document.documentElement.lang = 'tr';
       document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-      document.body.style.backgroundColor = colors.outerBg;
-      document.documentElement.style.backgroundColor = colors.outerBg;
+      document.body.style.backgroundColor = colors.bg;
+      document.documentElement.style.backgroundColor = colors.bg;
     }
-  }, [isDark, colors.outerBg]);
+  }, [isDark, colors.bg]);
 
   useEffect(() => {
     if (!appHydrated || !historyHydrated || !authHydrated) return;
@@ -74,12 +77,12 @@ function RootNavigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
-          animation: 'slide_from_right',
-          animationDuration: motion.normalMs,
+          animation: 'fade',
+          animationDuration: motion.fastMs,
         }}
       >
-        <Stack.Screen name="onboarding" options={{ animation: 'fade', animationDuration: motion.slowMs }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: motion.normalMs }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade', animationDuration: motion.normalMs }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: motion.fastMs }} />
         <Stack.Screen name="auth" />
         <Stack.Screen name="contracts/index" />
         <Stack.Screen name="calculator/index" />

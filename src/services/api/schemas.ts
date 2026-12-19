@@ -27,6 +27,7 @@ export interface ChatRequestSchema {
   user_context?: {
     role?: UserRole;
     city?: string;
+    legal_domain?: string;
     contract_start_date?: string;
     current_rent?: number;
   };

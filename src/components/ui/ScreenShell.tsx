@@ -1,33 +1,30 @@
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
 
 interface ScreenShellProps {
   children: React.ReactNode;
   edges?: Array<'top' | 'bottom' | 'left' | 'right'>;
+  maxWidth?: number;
 }
 
-export function ScreenShell({ children, edges = ['top'] }: ScreenShellProps) {
-  const { colors, sizes } = useTheme();
+export function ScreenShell({ children, edges = ['top'], maxWidth }: ScreenShellProps) {
+  const { colors } = useTheme();
   return (
     <SafeAreaView
       edges={edges}
       style={[
         styles.outer,
         {
-          backgroundColor: Platform.OS === 'web' ? colors.outerBg : colors.bg,
+          backgroundColor: colors.bg,
         },
       ]}
     >
       <View
         style={[
           styles.inner,
-          {
-            backgroundColor: colors.bg,
-            maxWidth: Platform.OS === 'web' ? sizes.contentMaxWidth : undefined,
-            borderColor: Platform.OS === 'web' ? colors.borderSubtle : 'transparent',
-          },
+          maxWidth ? { maxWidth, alignSelf: 'center' } : undefined,
         ]}
       >
         {children}
@@ -39,12 +36,12 @@ export function ScreenShell({ children, edges = ['top'] }: ScreenShellProps) {
 const styles = StyleSheet.create({
   outer: {
     flex: 1,
-    alignItems: 'center',
+    width: '100%',
+    overflow: 'hidden',
   },
   inner: {
     flex: 1,
     width: '100%',
-    borderLeftWidth: Platform.OS === 'web' ? 1 : 0,
-    borderRightWidth: Platform.OS === 'web' ? 1 : 0,
+    overflow: 'hidden',
   },
 });

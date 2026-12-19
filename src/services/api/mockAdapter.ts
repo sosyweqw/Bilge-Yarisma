@@ -14,7 +14,8 @@ import { calculateRentIncreaseDeterministic } from '@/utils/rentCalculator';
 import { generateDraftDocument, DOCUMENT_TEMPLATES } from '@/utils/petitionTemplates';
 import { maskSensitiveTurkishData } from '@/utils/piiMasker';
 import { createId } from '@/utils/formatters';
-import { ContractRiskClause, LegalCitation } from '@/types';
+import { LEGAL_DOMAINS_BY_ID } from '@/constants/legalDomains';
+import { ContractRiskClause, LegalCitation, LegalDomainId } from '@/types';
 
 const DISCLAIMER =
   'Genel bilgilendirme amaçlıdır; avukatlık veya hukuki danışmanlık hizmeti yerine geçmez.';
@@ -28,80 +29,368 @@ export async function mockHealthCheck(): Promise<HealthCheckResponse> {
   return {
     status: 'ok',
     service: 'KiraBilge Geliştirme Örnek Modu',
-    version: 'mock-1.0',
-    model: 'Yerel örnek yanıt katmanı (canlı BİLGE bağlantısı değildir)',
+    version: 'mock-2.0',
+    model: 'Yerel örnek yanıt katmanı (canlı BİLGE-9B bağlantısı değildir)',
     timestamp: new Date().toISOString(),
   };
 }
 
 export async function mockChatRequest(payload: ChatRequestSchema): Promise<ChatResponseSchema> {
-  await delay(550);
+  await delay(650);
   const q = payload.question.toLocaleLowerCase('tr-TR');
+  const requestedDomain = payload.user_context?.legal_domain as LegalDomainId | undefined;
+  const domainMeta = requestedDomain ? LEGAL_DOMAINS_BY_ID[requestedDomain] : undefined;
 
   let answer = '';
   let citations: LegalCitation[] = [];
-  let confidence: 'yuksek' | 'orta' | 'dusuk' = 'yuksek';
-  let confidenceReason = 'Örnek modda doğrudan 6098 sayılı TBK temel hükmüne dayalı özet sunulmuştur.';
+  let confidence: 'yuksek' | 'orta' | 'dusuk' = 'orta';
+  let confidenceReason = 'Örnek Modda temel mevzuat çerçevesi özetlenmiştir.';
   let isOutOfScope = false;
   let followUps: string[] = [];
 
   const isOffTopic =
-    /(yemek|tarif|futbol|maç|hava durumu|film|dizi|kod yaz|python dersi|kripto|coin|oyun)/i.test(q);
+    /(yemek tarif|futbol maç|hava durumu|film öner|dizi öner|kod yaz|python dersi|kripto coin|oyun hile)/i.test(q);
 
   if (isOffTopic) {
     isOutOfScope = true;
     confidence = 'yuksek';
-    confidenceReason = 'Soru konut kira hukuku kapsamı dışında algılandı.';
+    confidenceReason = 'Soru hukuki bilgilendirme kapsamı dışında algılandı.';
     answer =
-      'Ben yalnızca Türkiye’de **konut kira hukuku** ve buna bağlı kiracı/ev sahibi hakları konusunda yardımcı olabilen KiraBilge asistanıyım.\n\nKira artışı, depozito, tahliye, tamirat giderleri veya sözleşme maddeleri hakkında sorunuz olursa yardımcı olabilirim.';
-    citations = [];
+      'Ben Türkiye’de **15 temel hukuk alanında** genel hukuki bilgilendirme sunan KiraBilge asistanıyım.\n\nİş, kira, tüketici, ceza, aile, miras, icra, bilişim veya diğer hukuki konulardaki sorularınızda yardımcı olabilirim.';
+    followUps = [
+      'İşverenim maaşımı ödemezse ne yapabilirim?',
+      'İnternetten aldığım ürünü iade edebilir miyim?',
+      'Ev sahibim beni tahliye edebilir mi?',
+    ];
+  } else if (/(maaş|maas|ücret|ucret|işveren|isveren|kıdem|kidem|ihbar|fazla mesai|mobbing|işten)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '4857 sayılı İş Kanunu ve 7036 sayılı İMK genel ilkelerine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'İşvereninizin maaşınızı ödememesi veya geciktirmesi hâlinde yazılı ihtarla ödeme talep edebilir, şartları oluşmuşsa **haklı nedenle fesih** ve **zorunlu arabuluculuk** yoluna başvurabilirsiniz.',
+      '',
+      '### Hukuki dayanak',
+      '> **4857 sayılı İş Kanunu (ücret ödeme ve işçi haklı fesih hükümleri)** · **7036 sayılı İş Mahkemeleri Kanunu (dava şartı arabuluculuk)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Bordro, banka hesap hareketleri ve çalışma kayıtlarını saklayın.',
+      '- İşverene yazılı bildirimde bulunarak eksik ücretin ödenmesini isteyin.',
+      '- Sonuç alınamazsa iş mahkemesinde dava açmadan önce **arabuluculuğa** başvurun.',
+      '- Güncel süre ve hesaplamalar için ALO 170 veya bir iş hukuku avukatından destek alın.',
+    ].join('\n');
+    citations = [
+      {
+        law: '4857 sayılı İş Kanunu',
+        article: 'Ücret ve Fesih',
+        title: 'İşçinin ücret alacağı ve haklı fesih çerçevesi',
+        excerpt: 'İşveren tarafından ücretin kanun veya sözleşme şartlarına göre ödenmemesi işçiye önemli yasal başvuru hakları tanır.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=4857&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'Kıdem tazminatı alma şartları nelerdir?',
+      'Arabuluculuk başvurusu nasıl yapılır?',
+    ];
+  } else if (/(tüketici|tuketici|ayıplı|ayipl|garanti|iade|cayma|mesafeli|internetten ald)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '6502 sayılı Tüketicinin Korunması Hakkında Kanun temel hükümlerine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'İnternetten yapılan mesafeli alışverişlerde kural olarak **14 gün içinde gerekçe göstermeden cayma hakkınız** vardır. Ürün ayıplıysa dört farklı seçimlik hakkınızı kullanabilirsiniz.',
+      '',
+      '### Hukuki dayanak',
+      '> **6502 sayılı TKHK m. 11 (ayıplı mal)** · **m. 48 (mesafeli sözleşmeler)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Sözleşmeden dönerek bedel iadesi, ayıp oranında indirim, ücretsiz onarım veya ayıpsız misliyle değişim talep edin.',
+      '- Satıcıya yazılı (e-posta/kayıtlı mesaj) bildirim gönderip belgeleri saklayın.',
+      '- Uyuşmazlık sürerse **e-Devlet TÜBİS** üzerinden Tüketici Hakem Heyetine ücretsiz başvurun.',
+      '',
+      '### Dikkat edilmesi gerekenler',
+      'Hijyen ürünleri, kişiye özel üretim gibi yasal istisnalarda cayma hakkı sınırlı olabilir; güncel yönetmelik ve parasal sınırları kontrol edin.',
+    ].join('\n');
+    citations = [
+      {
+        law: '6502 sayılı TKHK',
+        article: 'm. 11 & m. 48',
+        title: 'Ayıplı mal seçimlik hakları ve mesafeli satış',
+        excerpt: 'Tüketici ayıplı malda dört seçimlik haktan birini kullanabilir; mesafeli sözleşmelerde cayma hakkı tanınır.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6502&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'Tüketici hakem heyeti başvurusu ücretli mi?',
+      'Ayıplı üründe satıcı iadeyi reddederse ne yapmalıyım?',
+    ];
+  } else if (/(tahliye|ç[ıi]kar|ihtiyaç|sat[ıi]ld[ıi]|taahhüt)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '6098 sayılı TBK kira tahliye hükümlerine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Ev sahibi yalnızca sözleşme süresinin dolması nedeniyle sizi konuttan çıkaramaz. Tahliye ancak kanunda sayılan sınırlı sebeplerle ve yasal süreçle mümkündür.',
+      '',
+      '### Hukuki dayanak',
+      '> **6098 sayılı TBK m. 347, m. 350, m. 351, m. 352 ve m. 355**',
+      '',
+      '### Ayrıntılı açıklama',
+      '- **İhtiyaç nedeniyle tahliye (m. 350):** Kendisi, eşi, altsoyu/üstsoyu için samimi ve zorunlu konut ihtiyacı.',
+      '- **Yeni malikin ihtiyacı (m. 351):** Satın alma sonrası **1 ay** içinde bildirim ve **6 ay** sonra dava imkânı.',
+      '- **Tahliye taahhüdü (m. 352):** Teslimden sonra özgür iradeyle verilmiş yazılı taahhüt gerekir.',
+      '- **Yeniden kiralama yasağı (m. 355):** İhtiyaç nedeniyle tahliye sonrası ev haklı sebep olmadan **3 yıl** başkasına kiralanamaz.',
+      '',
+      '### Dikkat edilmesi gerekenler',
+      'Resmî ihtar veya dava dilekçesi aldıysanız süre kaçırmamak için bir avukata başvurunuz.',
+    ].join('\n');
+    citations = [TBK_REFERENCES.m347, TBK_REFERENCES.m350, TBK_REFERENCES.m351, TBK_REFERENCES.m352, TBK_REFERENCES.m355];
     followUps = [
       'Ev sahibim kirayı istediği kadar artırabilir mi?',
       'Depozitomu nasıl geri alabilirim?',
     ];
-  } else if (/(art[ıi]ş|art[ıi]r|zam|tüfe|tufe|%)/.test(q)) {
-    answer =
-      '**[Örnek Mod Yanıtı]**\n\nEv sahibi konut kirasını tek taraflı olarak istediği oranda artıramaz. **6098 sayılı Türk Borçlar Kanunu’nun 344. maddesi** uyarınca yenilenen kira dönemlerinde uygulanacak artış, bir önceki kira yılında **TÜFE’deki oniki aylık ortalamalara göre değişim oranını** geçemez.\n\n- Sözleşmede bu sınırı aşan bir oran yazsa dahi, üst sınırı aşan kısım geçersizdir.\n- 11 Haziran 2022 – 1 Temmuz 2024 arasındaki geçici **%25 sınırı** sona ermiştir; güncel dönemlerde yeniden TÜFE 12 aylık ortalaması esas alınır.\n- Sözleşme **5 yılı** doldurduysa, taraflar anlaşamadığında rayiç kira bedelinin belirlenmesi için dava açılabilir.\n\nKesin rakamsal hesaplama için **Belgeler > Kira Artışı Hesaplayıcı** aracını kullanmanız önerilir.';
+  } else if (/(kira.*art[ıi]ş|art[ıi]r|zam|tüfe|tufe)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '6098 sayılı TBK m. 344 temel kuralına dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Konut kiralarında yenileme dönemi artışı, bir önceki kira yılının **TÜFE 12 aylık ortalamasını** geçemez.',
+      '',
+      '### Hukuki dayanak',
+      '> **6098 sayılı TBK m. 344**',
+      '',
+      '### Ayrıntılı açıklama',
+      '- Sözleşmede bu sınırı aşan oran yazılı olsa dahi aşan kısım geçersizdir.',
+      '- Geçici **%25 sınırı** sona ermiştir; güncel yenilemelerde TÜFE 12 aylık ortalaması esas alınır.',
+      '- **5 yıl** dolduğunda taraflar anlaşamazsa kira bedelinin belirlenmesi davası açılabilir.',
+      '',
+      'Kesin tutar hesabı için **Keşfet > Kira Artışı Hesaplayıcı** aracını kullanabilirsiniz.',
+    ].join('\n');
     citations = [TBK_REFERENCES.m344];
     followUps = [
       'Kira artışı itiraz mektubu nasıl hazırlanır?',
-      '5 yılı dolduran kirada artış nasıl belirlenir?',
+      'Depozitomu nasıl geri alabilirim?',
     ];
   } else if (/(depozito|güvence|teminat)/.test(q)) {
-    answer =
-      '**[Örnek Mod Yanıtı]**\n\nKonut kira sözleşmelerinde güvence bedeli (depozito) **6098 sayılı TBK m. 342** ile sınırlandırılmıştır:\n\n- Depozito tutarı **en fazla 3 aylık kira bedeli** olabilir.\n- Para veya kıymetli evrak olarak verilmesi kararlaştırılmışsa, kiracının onayı olmadan çekilmemek üzere **vadeli bir tasarruf hesabına** yatırılmalıdır.\n- Tahliye sonrasında konutta olağan kullanım dışı bir zarar ve ödenmemiş kira/aidat borcu yoksa depozitonun iadesi gerekir.\n\nİade için yazılı talep oluşturmak isterseniz **Dilekçe Taslağı** bölümündeki **Depozito İadesi** şablonunu kullanabilirsiniz.';
+    confidence = 'yuksek';
+    confidenceReason = '6098 sayılı TBK m. 342 hükmüne dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Konut kiralarında depozito **en fazla 3 aylık kira bedeli** olabilir. Olağan kullanım dışı hasar veya borç yoksa tahliye sonrası iadesi gerekir.',
+      '',
+      '### Hukuki dayanak',
+      '> **6098 sayılı TBK m. 342**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Teslim sırasında konutun fotoğraf ve video kayıtlarını saklayın.',
+      '- İade yapılmazsa yazılı bildirim veya noter ihtarıyla talep oluşturun.',
+    ].join('\n');
     citations = [TBK_REFERENCES.m342];
     followUps = [
       'Depozito iade talebi taslağı oluştur',
-      'Ev sahibi boya badana için depozitodan kesinti yapabilir mi?',
+      'Ev sahibi boya badana için kesinti yapabilir mi?',
     ];
-  } else if (/(tahliye|ç[ıi]kar|oğl|k[ıi]z|ihtiyaç|sat[ıi]ld[ıi]|taahhüt)/.test(q)) {
-    answer =
-      '**[Örnek Mod Yanıtı]**\n\nEv sahibi yalnızca kira süresinin bitmesine dayanarak kiracıyı konuttan çıkaramaz (**TBK m. 347**). Tahliye ancak kanunda sayılan sınırlı sebeplerden biri ve genellikle yargı/icra süreciyle mümkündür:\n\n- **İhtiyaç nedeniyle tahliye (TBK m. 350):** Kendisi, eşi, altsoyu (çocukları), üstsoyu veya bakmakla yükümlü olduğu kişilerin gerçek ve samimi konut ihtiyacı.\n- **Yeni malikin ihtiyacı (TBK m. 351):** Satın alma tarihinden itibaren **1 ay** içinde yazılı bildirim yapıp **6 ay** sonra dava açılması.\n- **Geçerli tahliye taahhüdü veya iki haklı ihtar (TBK m. 352):** Taahhüdün taşınmaz teslim edildikten sonraki bir tarihte özgür iradeyle verilmiş olması gerekir.\n- **Yeniden kiralama yasağı (TBK m. 355):** İhtiyaç nedeniyle tahliye edilen ev, haklı sebep olmaksızın **3 yıl** boyunca eski kiracıdan başkasına kiralanamaz.\n\nTahliye ihtarı veya dava dilekçesi aldıysanız süreler hak kaybına yol açabileceğinden bir avukata veya baro adli yardım bürosuna başvurmanız önemlidir.';
-    citations = [TBK_REFERENCES.m347, TBK_REFERENCES.m350, TBK_REFERENCES.m351, TBK_REFERENCES.m352, TBK_REFERENCES.m355];
-    followUps = [
-      'Sözleşmeyle aynı gün imzalanan tahliye taahhüdü geçerli mi?',
-      'Ev satılırsa hemen çıkmam gerekir mi?',
+  } else if (/(borç verdim|borc verdim|paramı geri|alacağ|senetsiz)/.test(q)) {
+    confidence = 'orta';
+    confidenceReason = '6098 sayılı TBK ödünç ve ispat genel esaslarına dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Geri ödenmeyen borç için öncelikle banka dekontu ve yazışma delillerini toplayıp **yazılı ihtar** veya **ilamsız icra takibi** yoluna gidilebilir.',
+      '',
+      '### Hukuki dayanak',
+      '> **6098 sayılı TBK (tüketim ödüncü ve temerrüt)** · **2004 sayılı İİK (ilamsız takip)**',
+      '',
+      '### Dikkat edilmesi gerekenler',
+      'Banka transferinde açıklama yoksa karşı taraf parayı farklı bir amaçla aldığını ileri sürebilir. Yüksek tutarlarda yazılı delil ve hukuki destek büyük önem taşır.',
+    ].join('\n');
+    citations = [
+      {
+        law: '6098 sayılı TBK',
+        article: 'Genel Hükümler',
+        title: 'Borç ilişkileri, ödünç ve temerrüt esasları',
+        excerpt: 'Ödenmeyen muaccel alacaklar için ihtar, icra takibi ve dava yolları öngörülmüştür.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6098&MevzuatTur=1&MevzuatTertip=5',
+      },
     ];
-  } else if (/(kombi|tamir|bak[ıi]m|ar[ıi]za|bozul|tesisat|çat[ıi]|boy)/.test(q)) {
-    answer =
-      '**[Örnek Mod Yanıtı]**\n\nMasrafın kime ait olduğu arızanın niteliğine göre ayrılır:\n\n- **Olağan kullanım ve temizlik giderleri (TBK m. 317):** Periyodik kombi bakımı, musluk contası, ampul gibi küçük bakım işleri kural olarak kiracıya aittir.\n- **Esaslı / yapısal arızalar (TBK m. 301 ve m. 303):** Kiracının kusuru olmaksızın kombinin ana kartının bozulması, cihazın ekonomik ömrünü doldurması, tesisat veya çatı arızaları kiraya verene (ev sahibine) aittir.\n- Arıza kiraya verene yazılı olarak bildirilmeli ve uygun süre tanınmalıdır (**TBK m. 305-306**). Acil veya süresinde giderilmeyen hallerde yasal haklar doğabilir.\n\nArızayı yazılı olarak bildirmek için **Tamirat Talebi** taslağını kullanabilirsiniz.';
-    citations = [TBK_REFERENCES.m301, TBK_REFERENCES.m303, TBK_REFERENCES.m305, TBK_REFERENCES.m317];
     followUps = [
-      'Tamirat bildirimi taslağı oluştur',
-      'Ev sahibi arızayı yaptırmazsa kiradan düşebilir miyim?',
+      'Banka dekontu tek başına delil olur mu?',
+      'İlamsız icra takibi nasıl başlatılır?',
+    ];
+  } else if (/(miras|veraset|vasiyet|saklı pay|reddi miras)/.test(q)) {
+    confidence = 'orta';
+    confidenceReason = '4721 sayılı TMK miras hukuku genel ilkelerine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Miras paylaşımı için ilk adım **mirasçılık belgesi (veraset ilamı)** almaktır. Yasal paylaşım, mirasçıların zümre ve eş durumuna göre belirlenir.',
+      '',
+      '### Hukuki dayanak',
+      '> **4721 sayılı TMK (Üçüncü Kitap — Miras Hukuku)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Noterden veya Sulh Hukuk Mahkemesinden veraset ilamı alın.',
+      '- Mirasçılar anlaşırsa tapu/banka paylaşımı yapılabilir; anlaşmazlıkta ortaklığın giderilmesi davası gündeme gelir.',
+      '- Borçlu bir miras söz konusuysa **3 ay** içinde reddi miras seçeneğini değerlendirin.',
+    ].join('\n');
+    citations = [
+      {
+        law: '4721 sayılı TMK',
+        article: 'Miras Hukuku',
+        title: 'Yasal mirasçılık ve paylaşım esasları',
+        excerpt: 'Miras, mirasbırakanın ölümüyle bir bütün olarak mirasçılara geçer; paylaşım kanun oranlarıyla yapılır.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=4721&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'Reddi miras süresi kaç aydır?',
+      'Vasiyetname saklı payı ortadan kaldırabilir mi?',
+    ];
+  } else if (/(trafik ceza|idari para ceza|ceza itiraz)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '5326 sayılı Kabahatler Kanunu temel başvuru süresine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Trafik cezasına kural olarak **tebliğ tarihinden itibaren 15 gün** içinde **Sulh Ceza Hâkimliğine** itiraz edilebilir.',
+      '',
+      '### Hukuki dayanak',
+      '> **5326 sayılı Kabahatler Kanunu (idari para cezasına başvuru)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Ceza tutanağı, tebligat tarihi belgesi, ruhsat ve kimlik fotokopisini hazırlayın.',
+      '- İtiraz gerekçenizi somut delillerle (fotoğraf, konum, belge) destekleyerek dilekçeye ekleyin.',
+      '- Süresinde ödeme hâlinde uygulanan indirim oranlarını tebligat metninden kontrol edin.',
+    ].join('\n');
+    citations = [
+      {
+        law: '5326 sayılı Kabahatler K.',
+        article: 'Başvuru Yolu',
+        title: 'İdari para cezalarına itiraz süresi',
+        excerpt: 'İdari yaptırım kararına karşı kural olarak tebliğden itibaren 15 gün içinde Sulh Ceza Hâkimliğine başvurulabilir.',
+      },
+    ];
+    followUps = [
+      'Trafik cezası itiraz dilekçesinde neler yazmalı?',
+      'Ödeme yaptıktan sonra itiraz edebilir miyim?',
+    ];
+  } else if (/(icra|ödeme emri|odeme emri|haciz)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '2004 sayılı İİK temel itiraz kurallarına dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Adınıza icra takibi başlatıldıysa zarf üzerindeki **tebliğ tarihini hemen kontrol edin**. Genel ilamsız takipte itiraz süresi kural olarak **7 gündür**.',
+      '',
+      '### Hukuki dayanak',
+      '> **2004 sayılı İcra ve İflas Kanunu (ilamsız takip ve ödeme emrine itiraz)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- **UYAP Vatandaş Portal** üzerinden takip türünü, alacaklıyı ve tutarı doğrulayın.',
+      '- Borç size ait değilse veya itirazınız varsa süresi içinde ilgili icra dairesine yazılı itiraz verin.',
+      '- Kambiyo senedine (çek/senet) dayalı takiplerde süreler farklı ve daha kısa olabileceğinden acilen bir avukata danışın.',
+    ].join('\n');
+    citations = [
+      {
+        law: '2004 sayılı İİK',
+        article: 'Ödeme Emrine İtiraz',
+        title: 'Takip türleri ve yasal itiraz süreleri',
+        excerpt: 'Ödeme emrine süresi içinde itiraz edilmemesi takibin kesinleşmesine yol açabilir.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=2004&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'İtiraz edersem icra takibi durur mu?',
+      'Maaş haczi oranı nedir?',
+    ];
+  } else if (/(kişisel veri|kisisel veri|kvkk|izinsiz paylaş|fotoğrafım paylaş|içerik kald)/.test(q)) {
+    confidence = 'yuksek';
+    confidenceReason = '6698 sayılı KVKK ve 5651 sayılı Kanun temel başvuru çerçevesine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Kişisel verileriniz internette izinsiz paylaşıldıysa **ekran görüntüsü/URL delillerini alıp** ilgili platforma veya veri sorumlusuna silme başvurusu yapabilir, sonuç alamazsanız **KVKK Kurulu** veya **savcılık** yoluna başvurabilirsiniz.',
+      '',
+      '### Hukuki dayanak',
+      '> **6698 sayılı KVKK (ilgili kişinin hakları)** · **5651 sayılı Kanun** · **5237 sayılı TCK (verileri hukuka aykırı ele geçirme/yayma)**',
+      '',
+      '### İzlenebilecek yollar',
+      '- Tarih, kullanıcı adı ve bağlantı görünür şekilde delil saklayın.',
+      '- Veri sorumlusuna yazılı başvuru ile verinin silinmesini talep edin.',
+      '- Suç teşkil eden bir paylaşım varsa Cumhuriyet Başsavcılığına suç duyurusunda bulunun.',
+    ].join('\n');
+    citations = [
+      {
+        law: '6698 sayılı KVKK',
+        article: 'İlgili Kişi Hakları',
+        title: 'Kişisel verilerin silinmesi, yok edilmesi ve şikâyet yolu',
+        excerpt: 'İlgili kişi hukuka aykırı işlenen verilerin silinmesini veri sorumlusundan isteyebilir.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6698&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'Sosyal medyada hakaret durumunda nereye başvurulur?',
+      'İçerik kaldırma talebi nasıl yapılır?',
+    ];
+  } else if (/(boşan|bosan|nafaka|velayet|mal paylaş)/.test(q)) {
+    confidence = 'orta';
+    confidenceReason = '4721 sayılı TMK aile hukuku genel ilkelerine dayanmaktadır.';
+    answer = [
+      '### Kısa cevap',
+      'Boşanma sürecinde **geçici tedbir, nafaka, velayet** ve evlilik birliği içinde edinilen malların paylaşımıyla ilgili taleplerinizi mahkemeye sunabilirsiniz.',
+      '',
+      '### Hukuki dayanak',
+      '> **4721 sayılı TMK (İkinci Kitap — Aile Hukuku)**',
+      '',
+      '### Ayrıntılı açıklama',
+      '- **Anlaşmalı boşanma:** Evlilik en az **1 yıl** sürmüşse tarafların hazırladığı protokolle açılabilir.',
+      '- **Çekişmeli boşanma:** Delil, tanık ve süre yönetimi belirleyici olduğundan avukat desteği önemlidir.',
+      '- Acil güvenlik riski varsa **6284 sayılı Kanun** kapsamında koruyucu ve önleyici tedbir talep edilebilir.',
+    ].join('\n');
+    citations = [
+      {
+        law: '4721 sayılı TMK',
+        article: 'Aile Hukuku',
+        title: 'Boşanma, nafaka ve velayet genel çerçevesi',
+        excerpt: 'Boşanma sürecinde eşlerin ve çocukların korunmasına yönelik geçici tedbirler hâkimce kararlaştırılabilir.',
+        sourceUrl: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=4721&MevzuatTur=1&MevzuatTertip=5',
+      },
+    ];
+    followUps = [
+      'Anlaşmalı boşanma protokolünde neler yer almalı?',
+      'Velayet kararında hâkim neye dikkat eder?',
     ];
   } else {
     confidence = 'dusuk';
     confidenceReason =
-      'Örnek modda soru belirli bir şablon başlığıyla doğrudan eşleşmedi. Canlı BİLGE + RAG backend bağlantısı gerekir.';
-    answer =
-      '**[Örnek Mod Yanıtı]**\n\nSorunuz konut kira hukuku kapsamında değerlendirilmiş olsa da şu anda uygulama **Örnek Mod** üzerinde çalışmaktadır ve canlı BİLGE + RAG sunucusuna bağlı değildir.\n\nGenel olarak Türkiye’de konut kiraları **6098 sayılı Türk Borçlar Kanunu’nun 299 ve devamı maddeleri** çerçevesinde düzenlenir. Somut olayınız ve özel sözleşme şartlarınız için bir avukata veya bulunduğunuz ilin **Baro Adli Yardım Bürosu**na danışmanızı öneririz.\n\nTam yapay zeka yanıtları için **Ayarlar** ekranından FastAPI backend adresinizi (`API_BASE_URL`) tanımlayabilirsiniz.';
-    citations = [TBK_REFERENCES.m301, TBK_REFERENCES.m344];
-    followUps = [
-      'Ev sahibim kirayı istediği kadar artırabilir mi?',
-      'Depozitomu nasıl geri alabilirim?',
-      'Ev sahibi beni hangi durumlarda tahliye edebilir?',
+      'Örnek Modda bu soru için doğrulanmış ayrıntılı şablon bulunamadı. Kesin madde doğrulaması için canlı BİLGE-9B + RAG bağlantısı gerekir.';
+    const areaLine = domainMeta
+      ? `Seçili hukuk alanı: **${domainMeta.name}**. `
+      : '';
+    const lawLine = domainMeta?.laws?.[0]
+      ? `İlgili temel mevzuat başlığı: **${domainMeta.laws[0].code} (${domainMeta.laws[0].title})**.`
+      : 'Sorunuza en uygun mevzuatı doğrulamak için hukuk alanı seçebilir veya canlı **BİLGE-9B** sunucusuna bağlanabilirsiniz.';
+
+    answer = [
+      '### Kısa cevap',
+      `${areaLine}Şu anda uygulama **Örnek Mod** üzerinde çalıştığından bu özel soru için doğrulanmış kanun maddesi üretilmemektedir.`,
+      '',
+      '### Hukuki dayanak',
+      `> ${lawLine}`,
+      '',
+      '### İzlenebilecek yollar',
+      '- Güncel mevzuat metinlerini doğrudan **mevzuat.gov.tr** ve **Resmî Gazete** üzerinden kontrol edin.',
+      '- **Ayarlar** ekranından canlı FastAPI / **BİLGE-9B** adresini bağlayarak tam kaynaklı analiz alabilirsiniz.',
+      '- Somut ve süreye bağlı uyuşmazlıklarda bir avukata veya baro adli yardım bürosuna başvurun.',
+    ].join('\n');
+
+    citations = domainMeta?.laws?.[0]
+      ? [
+          {
+            law: domainMeta.laws[0].code,
+            article: 'Genel Başvuru',
+            title: domainMeta.laws[0].title,
+            excerpt: domainMeta.laws[0].note,
+            sourceUrl: domainMeta.laws[0].url,
+          },
+        ]
+      : [];
+
+    followUps = domainMeta?.sampleQuestions?.slice(0, 2) ?? [
+      'İşverenim maaşımı ödemezse ne yapabilirim?',
+      'İcra takibi başlatılırsa ne yapmalıyım?',
     ];
   }
 
@@ -136,7 +425,7 @@ export async function mockAnalyzeContract(
       fileName: payload.file_name ?? 'Yüklenen Belge',
       sourceType: payload.source_type,
       summary:
-        'Örnek modda PDF ve görsel belgeler üzerinde gerçek OCR / BİLGE analizi yapılmaz. Belge başarıyla seçildi; canlı analiz için FastAPI backend bağlantısını yapılandırınız veya metin sekmesini kullanınız.',
+        'Örnek modda PDF ve görsel belgeler üzerinde gerçek OCR / BİLGE-9B analizi yapılmaz. Canlı analiz için FastAPI backend bağlantısını yapılandırınız veya metin sekmesini kullanınız.',
       extractedClauseCount: 0,
       risks: [],
       warnings: [
@@ -155,7 +444,7 @@ export async function mockAnalyzeContract(
       riskLevel: 'yuksek',
       issueTitle: 'Yasal artış sınırına aykırı düzenleme',
       explanation:
-        'TBK m. 344 uyarınca konut kiralarında yenileme dönemi artışı TÜFE 12 aylık ortalamasını geçemez. Bu sınırı aşan sözleşme hükümleri aşan kısım yönünden geçersizdir.',
+        'TBK m. 344 uyarınca konut kiralarında yenileme dönemi artışı TÜFE 12 aylık ortalamasını geçemez.',
       legalBasis: '6098 sayılı TBK m. 344',
       recommendation: 'Maddeyi "6098 sayılı TBK m. 344 yasal sınırlarını aşmamak kaydıyla" şeklinde revize edin.',
     });
@@ -169,7 +458,7 @@ export async function mockAnalyzeContract(
       riskLevel: 'yuksek',
       issueTitle: 'Depozito sınırı ve saklama şekli riski',
       explanation:
-        'TBK m. 342’ye göre güvence bedeli 3 aylık kira bedelini aşamaz ve para olarak verilecekse kiracının onayı olmadan çekilemeyen vadeli bir tasarruf hesabına yatırılmalıdır.',
+        'TBK m. 342’ye göre güvence bedeli 3 aylık kira bedelini aşamaz ve vadeli bir tasarruf hesabına yatırılmalıdır.',
       legalBasis: '6098 sayılı TBK m. 342',
       recommendation: 'Tutarın en fazla 3 aylık kira olmasını ve bankada vadeli hesaba yatırılmasını şart koşun.',
     });
@@ -183,7 +472,7 @@ export async function mockAnalyzeContract(
       riskLevel: 'yuksek',
       issueTitle: 'Kiracı aleyhine yasak düzenleme',
       explanation:
-        'TBK m. 346 uyarınca kira bedelinin zamanında ödenmemesi hâlinde ceza koşulu ödeneceğine veya sonraki kira bedellerinin muaccel olacağına dair anlaşmalar geçersizdir.',
+        'TBK m. 346 uyarınca kira bedelinin zamanında ödenmemesi hâlinde ceza koşulu veya muacceliyet anlaşmaları geçersizdir.',
       legalBasis: '6098 sayılı TBK m. 346',
       recommendation: 'Bu maddeyi sözleşmeden tamamen çıkarın.',
     });
@@ -197,7 +486,7 @@ export async function mockAnalyzeContract(
       riskLevel: 'orta',
       issueTitle: 'Esaslı onarım yükünün kiracıya devri',
       explanation:
-        'Kiracı olağan kullanım ve temizlik giderlerinden sorumludur (TBK m. 317). Yapısal arızalar ve cihazların olağan kullanım dışı değişimi kural olarak kiraya verene aittir (TBK m. 301).',
+        'Kiracı olağan kullanım giderlerinden sorumludur (TBK m. 317). Yapısal arızalar kural olarak kiraya verene aittir (TBK m. 301).',
       legalBasis: '6098 sayılı TBK m. 301, 317',
       recommendation: '"Olağan kullanım dışı esaslı ve yapısal onarımlar kiraya verene aittir" ibaresini ekleyin.',
     });
@@ -211,7 +500,7 @@ export async function mockAnalyzeContract(
       riskLevel: 'yuksek',
       issueTitle: 'Geçersiz tahliye taahhüdü riski',
       explanation:
-        'TBK m. 352 kapsamında tahliye taahhüdü kiralananın teslim edilmesinden sonra ve belirli bir tarih içerecek şekilde düzenlenmelidir. Boş tarihli belgeler ciddi uyuşmazlık riski doğurur.',
+        'TBK m. 352 kapsamında tahliye taahhüdü kiralananın teslim edilmesinden sonra ve belirli bir tarih içerecek şekilde düzenlenmelidir.',
       legalBasis: '6098 sayılı TBK m. 352',
       recommendation: 'Sözleşme imza tarihinde boş veya tarihsiz tahliye taahhüdü imzalamayın.',
     });
@@ -230,12 +519,12 @@ export async function mockAnalyzeContract(
     summary:
       risks.length > 0
         ? `Örnek mod anahtar kelime kontrolü ile ${risks.length} potansiyel riskli madde tespit edildi. Canlı hukuki değerlendirme için FastAPI backend bağlantısı kullanılmalıdır.`
-        : 'Örnek modda belirgin anahtar kelime riski saptanmadı. Bu sonuç kesin hukuki uygunluk anlamına gelmez; canlı analiz için backend bağlantısını kullanın.',
+        : 'Örnek modda belirgin anahtar kelime riski saptanmadı. Kesin hukuki değerlendirme için backend bağlantısını kullanın.',
     extractedClauseCount: clauseEstimate,
     risks,
     warnings: [
       'Bu analiz Örnek Mod kapsamında çalışan ön kontrol simülasyonudur.',
-      'Kişisel veriler (TC Kimlik, IBAN, telefon, e-posta, adres) gönderim öncesi cihazda maskelenir.',
+      'Kişisel veriler gönderim öncesi cihazda maskelenir.',
       'İmza atmadan önce önemli sözleşmeleri bir avukata inceletiniz.',
     ],
     piiSummary,
@@ -261,7 +550,7 @@ export async function mockGenerateDocument(
   return {
     id: createId('doc'),
     template_id: payload.template_id,
-    title: tpl?.title ?? 'Kira Hukuku Taslak Belgesi',
+    title: tpl?.title ?? 'Hukuki Taslak Belgesi',
     content,
     is_draft: true,
     disclaimer: DISCLAIMER,

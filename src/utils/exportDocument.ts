@@ -49,7 +49,7 @@ export async function exportDocumentAsPdf(title: string, content: string): Promi
         <div class="draft-banner"><strong>TASLAK METİN:</strong> Bu belge KiraBilge tarafından oluşturulmuş bir taslaktır. Hukuki tavsiye niteliği taşımaz; göndermeden önce bilgilerinizi doğrulayınız ve gerekirse bir avukata danışınız.</div>
         <h1>${title}</h1>
         <div class="content">${safeHtml}</div>
-        <div class="footer">KiraBilge · Konut Kira Hukuku Bilgilendirme Aracı</div>
+        <div class="footer">KiraBilge · Haklarını bil, bilinçli hareket et. · hakbileu@gmail.com</div>
       </body>
     </html>
   `;

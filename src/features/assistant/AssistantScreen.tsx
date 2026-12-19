@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -11,83 +10,87 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
-import { HeaderBar } from '@/components/ui/HeaderBar';
+import { DotSphere, SphereState } from '@/components/sphere/DotSphere';
 import { MarkdownText } from '@/components/ui/MarkdownText';
-import {
-  DisclaimerBanner,
-  GroupedList,
-  HairlineDivider,
-  StatusIndicator,
-} from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
+import { useResponsive } from '@/hooks/useResponsive';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useChatMutation } from '@/hooks/useQueries';
-import { motion } from '@/theme/tokens';
+import {
+  GENERAL_SAMPLE_QUESTIONS,
+  getLegalDomainById,
+  LEGAL_DOMAINS,
+} from '@/constants/legalDomains';
 import { copyTextToClipboard } from '@/utils/exportDocument';
 import { createId } from '@/utils/formatters';
-import { triggerLightHaptic, triggerSelectionHaptic, triggerSuccessHaptic, triggerWarningHaptic } from '@/utils/haptics';
-import { ROLE_CONFIGS } from '@/utils/roleConfig';
-import { AssistantMessage, ConfidenceLevel, LegalCitation } from '@/types';
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from '@/utils/haptics';
+import { AssistantMessage, LegalCitation } from '@/types';
 
-const CONFIDENCE_MAP: Record<ConfidenceLevel, { label: string; tone: 'success' | 'warning' | 'danger' }> = {
-  yuksek: { label: 'Net dayanak', tone: 'success' },
-  orta: { label: 'Genel bilgi', tone: 'warning' },
-  dusuk: { label: 'Avukata danışın', tone: 'danger' },
-};
-
-function SourceRow({ citation }: { citation: LegalCitation }) {
-  const { colors, typography, radius } = useTheme();
+function SourceLine({ citation }: { citation: LegalCitation }) {
+  const { colors, typography } = useTheme();
   return (
     <Pressable
       onPress={() => {
         if (citation.sourceUrl) void Linking.openURL(citation.sourceUrl);
       }}
+      accessibilityRole={citation.sourceUrl ? 'link' : 'text'}
       style={({ pressed }) => [
         styles.sourceRow,
         {
-          backgroundColor: pressed ? colors.surfacePressed : colors.surfaceElevated,
-          borderColor: colors.border,
-          borderRadius: radius.md,
+          borderBottomColor: colors.borderSubtle,
+          opacity: pressed ? 0.7 : 1,
         },
       ]}
-      accessibilityRole={citation.sourceUrl ? 'link' : 'text'}
     >
-      <View style={styles.sourceHeader}>
-        <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+      <View style={styles.sourceBody}>
+        <Text style={[typography.micro, { color: colors.accentInk, fontWeight: '600' }]}>
           {citation.law} · {citation.article}
         </Text>
-        {citation.sourceUrl ? (
-          <Feather name="external-link" size={12} color={colors.textTertiary} />
-        ) : null}
+        <Text numberOfLines={1} style={[typography.caption, { color: colors.textSecondary, marginTop: 1 }]}>
+          {citation.title}
+        </Text>
       </View>
-      <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 3 }]}>
-        {citation.title}
-      </Text>
-      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 3, lineHeight: 16.5 }]}>
-        {citation.excerpt}
-      </Text>
+      {citation.sourceUrl ? (
+        <Feather name="external-link" size={12} color={colors.textTertiary} />
+      ) : null}
     </Pressable>
   );
 }
 
+/**
+ * HAKBİL 3.0 Minimal Chat Workspace:
+ * - No redundant "Asistan" header bar.
+ * - Single mini Dotted AI Sphere at the top utility strip (never repeated per message).
+ * - Wide, calm reading column (max 740px) with flat AI typography on #080808.
+ * - Full state cycle: idle → submitting → thinking → idle.
+ */
 export function AssistantScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
+  const { isDesktop, isShortHeight, pagePaddingX } = useResponsive();
   const scrollRef = useRef<ScrollView>(null);
+  const submitPulseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const userRole = useAppStore((s) => s.userRole);
   const userCity = useAppStore((s) => s.userCity);
+  const activeDomainId = useAppStore((s) => s.activeDomainId);
+  const setActiveDomain = useAppStore((s) => s.setActiveDomain);
   const pendingQuestion = useAppStore((s) => s.pendingQuestion);
   const setPendingQuestion = useAppStore((s) => s.setPendingQuestion);
 
   const conversations = useHistoryStore((s) => s.conversations);
+  const savedAnswers = useHistoryStore((s) => s.savedAnswers);
+  const toggleSaveAnswer = useHistoryStore((s) => s.toggleSaveAnswer);
   const activeConversationId = useHistoryStore((s) => s.activeConversationId);
   const startNewConversation = useHistoryStore((s) => s.startNewConversation);
   const appendMessage = useHistoryStore((s) => s.appendMessage);
@@ -95,23 +98,32 @@ export function AssistantScreen() {
 
   const chatMutation = useChatMutation();
   const [input, setInput] = useState('');
-  const roleConfig = ROLE_CONFIGS[userRole];
-  const topicPrompts = roleConfig.assistantTopicPrompts;
-  const topics = Object.keys(topicPrompts);
-  const [selectedTopic, setSelectedTopic] = useState<string>(topics[0] ?? '');
-
-  useEffect(() => {
-    const nextTopics = Object.keys(ROLE_CONFIGS[userRole].assistantTopicPrompts);
-    if (!nextTopics.includes(selectedTopic)) {
-      setSelectedTopic(nextTopics[0] ?? '');
-    }
-  }, [userRole, selectedTopic]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lastUserQuestion, setLastUserQuestion] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
+  const [showDomainPicker, setShowDomainPicker] = useState(false);
+  const [submittingPulse, setSubmittingPulse] = useState(false);
+  const [pulseKey, setPulseKey] = useState(0);
 
+  const activeDomain = getLegalDomainById(activeDomainId);
   const activeThread = conversations.find((c) => c.id === activeConversationId);
   const messages: AssistantMessage[] = activeThread?.messages ?? [];
+
+  const sphereState: SphereState = submittingPulse
+    ? 'submitting'
+    : chatMutation.isPending
+    ? 'thinking'
+    : 'idle';
+
+  const starterPrompts = activeDomain
+    ? activeDomain.sampleQuestions.slice(0, 3)
+    : GENERAL_SAMPLE_QUESTIONS.slice(0, 3);
+
+  useEffect(() => {
+    return () => {
+      if (submitPulseTimer.current) clearTimeout(submitPulseTimer.current);
+    };
+  }, []);
 
   const handleSend = async (rawQuestion?: string) => {
     const question = (rawQuestion ?? input).trim();
@@ -120,41 +132,62 @@ export function AssistantScreen() {
     triggerLightHaptic();
     setInput('');
     setLastUserQuestion(question);
+    setShowDomainPicker(false);
 
-    const convId = activeConversationId ?? startNewConversation();
+    // Brief inward contraction pulse before entering thinking state
+    setSubmittingPulse(true);
+    setPulseKey((k) => k + 1);
+    if (submitPulseTimer.current) clearTimeout(submitPulseTimer.current);
+    submitPulseTimer.current = setTimeout(() => {
+      setSubmittingPulse(false);
+    }, 260);
+
+    const convId = activeConversationId ?? startNewConversation(activeDomainId);
     appendMessage(
       convId,
       {
         id: createId('u'),
         role: 'user',
         content: question,
+        domainId: activeDomainId,
         createdAt: new Date().toISOString(),
       },
-      question
+      question,
+      activeDomainId
     );
 
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
 
     try {
       const { data, isMockData } = await chatMutation.mutateAsync({
         question,
         conversation_id: convId,
-        user_context: { role: userRole, city: userCity },
+        user_context: {
+          role: userRole,
+          city: userCity,
+          legal_domain: activeDomainId ?? undefined,
+        },
       });
 
       triggerSuccessHaptic();
-      appendMessage(convId, {
-        id: data.message_id || createId('a'),
-        role: 'assistant',
-        content: data.answer,
-        createdAt: data.created_at || new Date().toISOString(),
-        citations: data.citations,
-        confidence: data.confidence,
-        confidenceReason: data.confidence_reason,
-        followUpQuestions: data.follow_up_questions,
-        isOutOfScope: data.is_out_of_scope,
-        isMockResponse: isMockData,
-      });
+      appendMessage(
+        convId,
+        {
+          id: data.message_id || createId('a'),
+          role: 'assistant',
+          content: data.answer,
+          domainId: activeDomainId,
+          createdAt: data.created_at || new Date().toISOString(),
+          citations: data.citations,
+          confidence: data.confidence,
+          confidenceReason: data.confidence_reason,
+          followUpQuestions: data.follow_up_questions,
+          isOutOfScope: data.is_out_of_scope,
+          isMockResponse: isMockData,
+        },
+        undefined,
+        activeDomainId
+      );
     } catch (err) {
       triggerWarningHaptic();
       replaceLastAssistantError(
@@ -162,7 +195,8 @@ export function AssistantScreen() {
         err instanceof Error ? err.message : 'Yanıt alınamadı. Lütfen tekrar deneyin.'
       );
     } finally {
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+      setSubmittingPulse(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
     }
   };
 
@@ -184,403 +218,461 @@ export function AssistantScreen() {
     }
   };
 
-  const tabBarSpace = 86 + Math.max(insets.bottom, 12);
+  const findPrecedingQuestion = (idx: number): string => {
+    for (let i = idx - 1; i >= 0; i--) {
+      if (messages[i]?.role === 'user') return messages[i].content;
+    }
+    return activeThread?.title ?? 'Hukuki Soru';
+  };
+
+  const hasText = input.trim().length > 0;
 
   return (
     <ScreenShell edges={['top']}>
-      <HeaderBar
-        title="Asistan"
-        subtitle={roleConfig.assistantSubtitle}
-        rightAction={
-          messages.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Yeni sohbet başlat"
-              onPress={() => {
-                triggerLightHaptic();
-                startNewConversation();
-              }}
-              style={({ pressed }) => [
-                styles.newChatBtn,
-                {
-                  borderColor: colors.border,
-                  backgroundColor: pressed ? colors.surfacePressed : colors.surface,
-                  borderRadius: radius.sm,
-                },
-              ]}
-            >
-              <Feather name="plus" size={15} color={colors.textPrimary} />
-              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginLeft: 4 }]}>
-                Yeni
-              </Text>
-            </Pressable>
-          ) : null
-        }
-      />
-
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.bottom : 0}
+        style={styles.flex}
       >
+        {/* Ultra-minimal top strip: single Dotted AI Sphere indicator, domain link, New Chat */}
+        <View
+          style={[
+            styles.utilityStrip,
+            {
+              paddingHorizontal: isDesktop ? 28 : pagePaddingX,
+              borderBottomColor:
+                messages.length > 0 || showDomainPicker ? colors.borderSubtle : 'transparent',
+            },
+          ]}
+        >
+          <View style={styles.stripLeft}>
+            <DotSphere size={26} state={sphereState} pulseKey={pulseKey} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hukuk alanı seç"
+              onPress={() => {
+                triggerSelectionHaptic();
+                setShowDomainPicker((v) => !v);
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.domainLink, { opacity: pressed ? 0.65 : 1 }]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  typography.captionMedium,
+                  { color: activeDomain ? colors.accentInk : colors.textSecondary },
+                ]}
+              >
+                {activeDomain ? activeDomain.shortName : 'Genel Hukuk'}
+              </Text>
+              <Feather
+                name={showDomainPicker ? 'chevron-up' : 'chevron-down'}
+                size={13}
+                color={activeDomain ? colors.accentInk : colors.textTertiary}
+              />
+            </Pressable>
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Yeni sohbet başlat"
+            onPress={() => {
+              triggerLightHaptic();
+              startNewConversation(activeDomainId);
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.newBtn, { opacity: pressed ? 0.65 : 1 }]}
+          >
+            <Feather name="plus" size={15} color={colors.textSecondary} />
+            <Text style={[typography.captionMedium, { color: colors.textSecondary }]}>
+              Yeni sohbet
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Expandable minimal domain selector strip */}
+        {showDomainPicker ? (
+          <View
+            style={[
+              styles.domainDrawer,
+              {
+                paddingHorizontal: isDesktop ? 28 : pagePaddingX,
+                backgroundColor: colors.bg,
+                borderBottomColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 14, paddingVertical: 10 }}
+            >
+              <Pressable
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setActiveDomain(null);
+                  setShowDomainPicker(false);
+                }}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    {
+                      color: !activeDomainId ? colors.accentInk : colors.textSecondary,
+                      fontWeight: !activeDomainId ? '600' : '400',
+                    },
+                  ]}
+                >
+                  Genel Hukuk
+                </Text>
+              </Pressable>
+              {LEGAL_DOMAINS.map((d) => {
+                const selected = activeDomainId === d.id;
+                return (
+                  <Pressable
+                    key={d.id}
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setActiveDomain(d.id);
+                      setShowDomainPicker(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        typography.caption,
+                        {
+                          color: selected ? colors.accentInk : colors.textSecondary,
+                          fontWeight: selected ? '600' : '400',
+                        },
+                      ]}
+                    >
+                      {d.shortName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {/* Clean, wide reading column */}
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.scrollContent}
+          style={styles.flex}
+          contentContainerStyle={[
+            styles.scrollInner,
+            {
+              paddingHorizontal: isDesktop ? 28 : pagePaddingX,
+              justifyContent: messages.length === 0 ? 'center' : 'flex-start',
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {messages.length === 0 ? (
-            <Animated.View
-              entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
-              style={styles.emptyWrap}
-            >
-              <Text style={[typography.h1, { color: colors.textPrimary }]}>
-                {roleConfig.assistantEmptyTitle}
-              </Text>
-              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
-                {roleConfig.modeBadge} için seçilmiş konulardan birine dokunun veya sorunuzu yazın.
-              </Text>
+          <View style={[styles.readingCol, isDesktop && styles.readingMax]}>
+            {messages.length === 0 ? (
+              <Animated.View entering={FadeIn.duration(300)} style={styles.emptyWrap}>
+                <DotSphere
+                  size={isShortHeight ? 112 : isDesktop ? 156 : 128}
+                  state={sphereState}
+                  pulseKey={pulseKey}
+                />
+                <Text
+                  style={[
+                    styles.emptyTitle,
+                    {
+                      color: colors.textPrimary,
+                      fontSize: isDesktop ? 22 : 19,
+                      marginTop: 10,
+                    },
+                  ]}
+                >
+                  Size nasıl yardımcı olabilirim?
+                </Text>
 
-              {/* Topic Tabs */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.topicStrip}
-              >
-                {topics.map((topic) => {
-                  const active = selectedTopic === topic;
-                  return (
+                <View style={styles.starterList}>
+                  {starterPrompts.map((prompt) => (
                     <Pressable
-                      key={topic}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setSelectedTopic(topic);
-                      }}
-                      style={[
-                        styles.topicTab,
+                      key={prompt}
+                      accessibilityRole="button"
+                      onPress={() => void handleSend(prompt)}
+                      style={({ pressed }) => [
+                        styles.starterRow,
                         {
-                          backgroundColor: active ? colors.accent : colors.surface,
-                          borderColor: active ? colors.accent : colors.border,
-                          borderRadius: radius.full,
+                          borderBottomColor: colors.borderSubtle,
+                          opacity: pressed ? 0.65 : 1,
                         },
                       ]}
                     >
                       <Text
-                        style={[
-                          typography.captionMedium,
-                          { color: active ? colors.textInverse : colors.textSecondary },
-                        ]}
+                        numberOfLines={2}
+                        style={[typography.bodySm, { color: colors.textSecondary, flex: 1 }]}
                       >
-                        {topic}
+                        {prompt}
                       </Text>
+                      <Feather name="arrow-up-right" size={14} color={colors.textTertiary} />
                     </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              <GroupedList style={{ marginTop: 14 }}>
-                {(topicPrompts[selectedTopic] ?? []).map((q, idx) => (
-                  <React.Fragment key={q}>
-                    {idx > 0 ? <HairlineDivider inset={14} /> : null}
-                    <Pressable
-                      onPress={() => void handleSend(q)}
-                      style={({ pressed }) => [
-                        styles.promptRow,
-                        { backgroundColor: pressed ? colors.surfacePressed : 'transparent' },
-                      ]}
-                    >
-                      <Text style={[typography.bodySm, { color: colors.textPrimary, flex: 1 }]}>
-                        {q}
-                      </Text>
-                      <Feather name="arrow-right" size={15} color={colors.accentInk} />
-                    </Pressable>
-                  </React.Fragment>
-                ))}
-              </GroupedList>
-
-              <View style={styles.quickToolRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.push('/calculator')}
-                  style={[
-                    styles.quickToolBtn,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      borderRadius: radius.md,
-                    },
-                  ]}
-                >
-                  <Feather name="percent" size={15} color={colors.accentInk} />
-                  <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                    Kira hesapla
-                  </Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.push('/contracts')}
-                  style={[
-                    styles.quickToolBtn,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                      borderRadius: radius.md,
-                    },
-                  ]}
-                >
-                  <Feather name="file-text" size={15} color={colors.accentInk} />
-                  <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                    Sözleşme kontrol
-                  </Text>
-                </Pressable>
-              </View>
-
-              <View style={{ marginTop: 22 }}>
-                <DisclaimerBanner />
-              </View>
-            </Animated.View>
-          ) : (
-            <View style={{ gap: 16 }}>
-              {messages.map((msg) => {
-                if (msg.role === 'user') {
-                  return (
-                    <Animated.View
-                      key={msg.id}
-                      entering={FadeInDown.duration(motion.fastMs).easing(Easing.out(Easing.cubic))}
-                      style={styles.userBubbleWrap}
-                    >
-                      <View
-                        style={[
-                          styles.userBubble,
-                          {
-                            backgroundColor: colors.accent,
-                            borderRadius: radius.lg,
-                          },
-                        ]}
+                  ))}
+                </View>
+              </Animated.View>
+            ) : (
+              <View style={styles.messagesCol}>
+                {messages.map((msg, idx) => {
+                  if (msg.role === 'user') {
+                    return (
+                      <Animated.View
+                        key={msg.id}
+                        entering={FadeIn.duration(200)}
+                        style={styles.userRow}
                       >
-                        <Text style={[typography.body, { color: colors.textInverse }]}>
-                          {msg.content}
-                        </Text>
-                      </View>
-                    </Animated.View>
-                  );
-                }
-
-                if (msg.error) {
-                  return (
-                    <View
-                      key={msg.id}
-                      style={[
-                        styles.errorBlock,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderColor: colors.dangerBorder,
-                          borderRadius: radius.lg,
-                        },
-                      ]}
-                    >
-                      <Text style={[typography.bodySmMedium, { color: colors.danger }]}>
-                        Yanıt alınamadı
-                      </Text>
-                      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                        {msg.error}
-                      </Text>
-                      {lastUserQuestion ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => void handleSend(lastUserQuestion)}
-                          style={[styles.inlineAction, { marginTop: 10 }]}
-                        >
-                          <Feather name="rotate-cw" size={13} color={colors.textPrimary} />
-                          <Text style={[typography.captionMedium, { color: colors.textPrimary, marginLeft: 5 }]}>
-                            Tekrar dene
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  );
-                }
-
-                const confMeta = msg.confidence ? CONFIDENCE_MAP[msg.confidence] : undefined;
-
-                return (
-                  <Animated.View
-                    key={msg.id}
-                    entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
-                    style={[
-                      styles.assistantCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                        borderRadius: radius.lg,
-                      },
-                    ]}
-                  >
-                    <View style={[styles.assistantMeta, { borderBottomColor: colors.borderSubtle }]}>
-                      <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                        KiraBilge
-                      </Text>
-                      {confMeta ? (
-                        <StatusIndicator label={confMeta.label} tone={confMeta.tone} />
-                      ) : null}
-                    </View>
-
-                    <View style={{ marginTop: 12 }}>
-                      <MarkdownText content={msg.content} />
-                    </View>
-
-                    {msg.citations && msg.citations.length > 0 ? (
-                      <View style={{ marginTop: 14, gap: 8 }}>
-                        <Text style={[typography.captionMedium, { color: colors.textSecondary }]}>
-                          İlgili kanun maddeleri
-                        </Text>
-                        {msg.citations.map((c, idx) => (
-                          <SourceRow key={`${c.article}_${idx}`} citation={c} />
-                        ))}
-                      </View>
-                    ) : null}
-
-                    <View style={[styles.msgActions, { borderTopColor: colors.borderSubtle }]}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Yanıtı kopyala"
-                        onPress={() => void handleCopy(msg.id, msg.content)}
-                        style={styles.inlineAction}
-                      >
-                        <Feather
-                          name={copiedId === msg.id ? 'check' : 'copy'}
-                          size={14}
-                          color={copiedId === msg.id ? colors.success : colors.textSecondary}
-                        />
-                        <Text
+                        <View
                           style={[
-                            typography.captionMedium,
+                            styles.userBubble,
                             {
-                              color: copiedId === msg.id ? colors.success : colors.textSecondary,
-                              marginLeft: 5,
+                              backgroundColor: colors.surface,
+                              borderColor: colors.border,
+                              borderRadius: 12,
                             },
                           ]}
                         >
-                          {copiedId === msg.id ? 'Kopyalandı' : 'Kopyala'}
-                        </Text>
-                      </Pressable>
-
-                      {lastUserQuestion ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Yeniden sor"
-                          onPress={() => void handleSend(lastUserQuestion)}
-                          style={styles.inlineAction}
-                        >
-                          <Feather name="rotate-cw" size={14} color={colors.textSecondary} />
-                          <Text style={[typography.captionMedium, { color: colors.textSecondary, marginLeft: 5 }]}>
-                            Yeniden sor
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-
-                    {msg.followUpQuestions && msg.followUpQuestions.length > 0 ? (
-                      <View style={[styles.followUpList, { borderTopColor: colors.borderSubtle }]}>
-                        <Text style={[typography.micro, { color: colors.textTertiary, marginBottom: 4 }]}>
-                          Şunları da sorabilirsiniz
-                        </Text>
-                        {msg.followUpQuestions.map((fq) => (
-                          <Pressable
-                            key={fq}
-                            onPress={() => void handleSend(fq)}
-                            style={({ pressed }) => [
-                              styles.followUpRow,
-                              { opacity: pressed ? 0.65 : 1 },
+                          <Text
+                            style={[
+                              typography.body,
+                              { color: colors.textPrimary, lineHeight: 23, fontSize: 15 },
                             ]}
                           >
-                            <Text style={[typography.caption, { color: colors.accentInk, flex: 1 }]}>
-                              {fq}
-                            </Text>
-                            <Feather name="arrow-right" size={13} color={colors.accentInk} />
-                          </Pressable>
-                        ))}
-                      </View>
-                    ) : null}
-                  </Animated.View>
-                );
-              })}
+                            {msg.content}
+                          </Text>
+                        </View>
+                      </Animated.View>
+                    );
+                  }
 
-              {chatMutation.isPending ? (
-                <View style={styles.loadingRow}>
-                  <ActivityIndicator size="small" color={colors.accentInk} />
-                  <Text style={[typography.bodySm, { color: colors.textSecondary, marginLeft: 10 }]}>
-                    Yanıt hazırlanıyor...
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          )}
+                  if (msg.error) {
+                    return (
+                      <View key={msg.id} style={styles.errorBlock}>
+                        <Text style={[typography.bodySmMedium, { color: colors.accentInk }]}>
+                          Yanıt alınamadı
+                        </Text>
+                        <Text
+                          style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}
+                        >
+                          {msg.error}
+                        </Text>
+                        {lastUserQuestion ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => void handleSend(lastUserQuestion)}
+                            style={styles.actionBtn}
+                          >
+                            <Feather name="rotate-cw" size={13} color={colors.textPrimary} />
+                            <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
+                              Tekrar dene
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    );
+                  }
+
+                  const isSaved = savedAnswers.some((s) => s.messageId === msg.id);
+                  const qForSave = findPrecedingQuestion(idx);
+
+                  return (
+                    <Animated.View
+                      key={msg.id}
+                      entering={FadeIn.duration(260)}
+                      style={[styles.aiBlock, { borderBottomColor: colors.borderSubtle }]}
+                    >
+                      <MarkdownText content={msg.content} />
+
+                      {msg.citations && msg.citations.length > 0 ? (
+                        <View style={styles.sourcesBlock}>
+                          <Text
+                            style={[
+                              typography.micro,
+                              { color: colors.textTertiary, fontWeight: '600', marginBottom: 4 },
+                            ]}
+                          >
+                            Kaynaklar
+                          </Text>
+                          {msg.citations.map((c, cIdx) => (
+                            <SourceLine key={`${c.article}_${cIdx}`} citation={c} />
+                          ))}
+                        </View>
+                      ) : null}
+
+                      <View style={styles.aiActions}>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => void handleCopy(msg.id, msg.content)}
+                          style={({ pressed }) => [styles.actionBtn, { opacity: pressed ? 0.65 : 1 }]}
+                        >
+                          <Feather
+                            name={copiedId === msg.id ? 'check' : 'copy'}
+                            size={13}
+                            color={copiedId === msg.id ? colors.success : colors.textTertiary}
+                          />
+                          <Text
+                            style={[
+                              typography.micro,
+                              {
+                                color: copiedId === msg.id ? colors.success : colors.textTertiary,
+                              },
+                            ]}
+                          >
+                            {copiedId === msg.id ? 'Kopyalandı' : 'Kopyala'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            toggleSaveAnswer({
+                              conversationId: activeThread?.id ?? '',
+                              messageId: msg.id,
+                              question: qForSave,
+                              answer: msg.content,
+                              domainId: msg.domainId,
+                              citations: msg.citations,
+                            });
+                          }}
+                          style={({ pressed }) => [styles.actionBtn, { opacity: pressed ? 0.65 : 1 }]}
+                        >
+                          <Feather
+                            name="bookmark"
+                            size={13}
+                            color={isSaved ? colors.accentInk : colors.textTertiary}
+                          />
+                          <Text
+                            style={[
+                              typography.micro,
+                              { color: isSaved ? colors.accentInk : colors.textTertiary },
+                            ]}
+                          >
+                            {isSaved ? 'Kaydedildi' : 'Kaydet'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => void handleSend(qForSave)}
+                          style={({ pressed }) => [styles.actionBtn, { opacity: pressed ? 0.65 : 1 }]}
+                        >
+                          <Feather name="rotate-cw" size={13} color={colors.textTertiary} />
+                          <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                            Yeniden oluştur
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      {msg.followUpQuestions && msg.followUpQuestions.length > 0 ? (
+                        <View style={styles.followList}>
+                          {msg.followUpQuestions.map((fq) => (
+                            <Pressable
+                              key={fq}
+                              accessibilityRole="button"
+                              onPress={() => void handleSend(fq)}
+                              style={({ pressed }) => [
+                                styles.followRow,
+                                { opacity: pressed ? 0.65 : 1 },
+                              ]}
+                            >
+                              <Text
+                                numberOfLines={1}
+                                style={[typography.caption, { color: colors.textSecondary, flex: 1 }]}
+                              >
+                                {fq}
+                              </Text>
+                              <Feather name="arrow-right" size={12} color={colors.accentInk} />
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </Animated.View>
+                  );
+                })}
+
+                {chatMutation.isPending ? (
+                  <View style={styles.thinkingRow}>
+                    <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                      Yanıt hazırlanıyor...
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            )}
+          </View>
         </ScrollView>
 
+        {/* Pinned Bottom Composer */}
         <View
           style={[
             styles.composerOuter,
             {
+              paddingHorizontal: isDesktop ? 28 : pagePaddingX,
               backgroundColor: colors.bg,
-              borderTopColor: colors.borderSubtle,
-              paddingBottom: tabBarSpace,
             },
           ]}
         >
-          <View
-            style={[
-              styles.composerInner,
-              {
-                backgroundColor: colors.surface,
-                borderColor: focused ? colors.accentInk : colors.border,
-                borderRadius: radius.lg,
-              },
-            ]}
-          >
-            <TextInput
-              value={input}
-              onChangeText={setInput}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              placeholder="Sorunuzu yazın..."
-              placeholderTextColor={colors.textTertiary}
-              multiline
-              maxLength={1000}
-              style={[styles.composerInput, { color: colors.textPrimary }]}
-              accessibilityLabel="Mesaj yazın"
-              onKeyPress={(e) => {
-                if (Platform.OS === 'web') {
-                  const ne = e.nativeEvent as { key?: string; shiftKey?: boolean };
-                  if (ne.key === 'Enter' && !ne.shiftKey && input.trim()) {
-                    e.preventDefault();
-                    void handleSend();
-                  }
-                }
-              }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Mesajı gönder"
-              disabled={!input.trim() || chatMutation.isPending}
-              onPress={() => void handleSend()}
-              style={({ pressed }) => [
-                styles.sendIconBtn,
+          <View style={[styles.composerWrap, isDesktop && styles.readingMax]}>
+            <View
+              style={[
+                styles.composerBox,
                 {
-                  backgroundColor:
-                    input.trim() && !chatMutation.isPending ? colors.accent : colors.surfaceElevated,
-                  borderRadius: radius.md,
-                  opacity: pressed ? 0.85 : 1,
+                  backgroundColor: colors.surface,
+                  borderColor: focused ? colors.borderStrong : colors.border,
+                  borderRadius: 12,
                 },
               ]}
             >
-              <Feather
-                name="arrow-up"
-                size={18}
-                color={input.trim() && !chatMutation.isPending ? colors.textInverse : colors.textTertiary}
+              <TextInput
+                value={input}
+                onChangeText={setInput}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                placeholder="Hukuki sorunuzu buraya yazın..."
+                placeholderTextColor={colors.textTertiary}
+                multiline
+                maxLength={1200}
+                accessibilityLabel="Hukuki sorunuzu buraya yazın"
+                style={[styles.composerInput, { color: colors.textPrimary }]}
+                onKeyPress={(e) => {
+                  if (Platform.OS === 'web') {
+                    const ne = e.nativeEvent as { key?: string; shiftKey?: boolean };
+                    if (ne.key === 'Enter' && !ne.shiftKey && input.trim()) {
+                      e.preventDefault();
+                      void handleSend();
+                    }
+                  }
+                }}
               />
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Mesajı gönder"
+                disabled={!hasText || chatMutation.isPending}
+                onPress={() => void handleSend()}
+                style={({ pressed }) => [
+                  styles.sendBtn,
+                  {
+                    backgroundColor:
+                      hasText && !chatMutation.isPending
+                        ? colors.accent
+                        : colors.surfaceElevated,
+                    borderRadius: radius.sm,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <Feather
+                  name="arrow-up"
+                  size={17}
+                  color={hasText && !chatMutation.isPending ? '#F5F5F5' : colors.textTertiary}
+                />
+              </Pressable>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -589,145 +681,164 @@ export function AssistantScreen() {
 }
 
 const styles = StyleSheet.create({
-  newChatBtn: {
+  flex: {
+    flex: 1,
+    minHeight: 0,
+  },
+  utilityStrip: {
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 11,
-    minHeight: 34,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    flexShrink: 0,
   },
-  scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 20,
+  stripLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  domainLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  newBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  domainDrawer: {
+    borderBottomWidth: 1,
+    flexShrink: 0,
+  },
+  scrollInner: {
     flexGrow: 1,
+    paddingTop: 18,
+    paddingBottom: 24,
+  },
+  readingCol: {
+    width: '100%',
+  },
+  readingMax: {
+    maxWidth: 740,
+    alignSelf: 'center',
+    width: '100%',
   },
   emptyWrap: {
-    paddingTop: 6,
+    alignItems: 'center',
+    paddingVertical: 16,
   },
-  topicStrip: {
-    gap: 8,
-    marginTop: 16,
+  emptyTitle: {
+    fontWeight: '400',
+    letterSpacing: -0.35,
+    textAlign: 'center',
   },
-  topicTab: {
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    minHeight: 36,
-    justifyContent: 'center',
+  starterList: {
+    width: '100%',
+    maxWidth: 460,
+    marginTop: 28,
   },
-  promptRow: {
+  starterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 10,
+    gap: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
   },
-  quickToolRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
+  messagesCol: {
+    gap: 24,
+    paddingBottom: 8,
   },
-  quickToolBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderWidth: 1,
-    minHeight: 44,
-  },
-  userBubbleWrap: {
+  userRow: {
     alignItems: 'flex-end',
   },
   userBubble: {
-    maxWidth: '86%',
+    maxWidth: '82%',
+    borderWidth: 1,
     paddingHorizontal: 15,
     paddingVertical: 11,
   },
-  assistantCard: {
-    borderWidth: 1,
-    padding: 15,
-  },
-  assistantMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingBottom: 10,
+  aiBlock: {
+    width: '100%',
+    paddingBottom: 20,
     borderBottomWidth: 1,
   },
+  sourcesBlock: {
+    marginTop: 18,
+  },
   sourceRow: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  sourceHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
   },
-  msgActions: {
+  sourceBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  aiActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 20,
-    marginTop: 14,
-    paddingTop: 10,
-    borderTopWidth: 1,
+    flexWrap: 'wrap',
+    gap: 18,
+    marginTop: 16,
   },
-  inlineAction: {
+  actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 30,
+    gap: 5,
+    minHeight: 28,
   },
-  followUpList: {
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
+  followList: {
+    marginTop: 12,
     gap: 2,
   },
-  followUpRow: {
+  followRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
     gap: 8,
+    paddingVertical: 6,
   },
   errorBlock: {
-    borderWidth: 1,
-    padding: 15,
+    paddingVertical: 10,
+    gap: 4,
   },
-  loadingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
+  thinkingRow: {
+    paddingVertical: 6,
   },
   composerOuter: {
-    borderTopWidth: 1,
-    paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 8,
+    paddingBottom: 14,
+    flexShrink: 0,
   },
-  composerInner: {
+  composerWrap: {
+    width: '100%',
+  },
+  composerBox: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     borderWidth: 1,
     paddingLeft: 14,
-    paddingRight: 6,
-    paddingVertical: 6,
-    gap: 8,
+    paddingRight: 7,
+    paddingVertical: 7,
+    gap: 10,
   },
   composerInput: {
     flex: 1,
-    minHeight: 36,
-    maxHeight: 108,
+    minHeight: 38,
+    maxHeight: 112,
     fontSize: 15,
     lineHeight: 21,
     paddingTop: 7,
     paddingBottom: 7,
   },
-  sendIconBtn: {
-    width: 38,
-    height: 38,
+  sendBtn: {
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

@@ -24,6 +24,67 @@ const mimeTypes = {
   '.ttf': 'font/ttf',
 };
 
+const SEO_HEAD_INJECT = `
+    <title>KiraBilge — Haklarını bil, bilinçli hareket et.</title>
+    <meta name="description" content="Türkiye’de 15 temel hukuk alanında mevzuat dayanaklı, sade Türkçe yapay zekâ hukuk bilgi platformu. BİLGE-9B destekli etkileşimli asistan, hukuk alanları ve bilgi merkezi." />
+    <meta name="application-name" content="KiraBilge" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="KiraBilge" />
+    <meta property="og:title" content="KiraBilge — Haklarını bil, bilinçli hareket et." />
+    <meta property="og:description" content="Türkiye’de 15 temel hukuk alanında yapay zekâ destekli, kaynak odaklı hukuk bilgi ve bilgilendirme platformu." />
+    <meta property="og:locale" content="tr_TR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="KiraBilge — Haklarını bil, bilinçli hareket et." />
+    <meta name="twitter:description" content="Anayasa, ceza, iş, tüketici, kira, aile, miras ve 15 hukuk alanında sade Türkçe hukuki bilgilendirme." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KiraBilge" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="apple-touch-icon" href="/logo.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "KiraBilge",
+        "applicationCategory": "ReferenceApplication",
+        "operatingSystem": "All",
+        "inLanguage": "tr",
+        "description": "Haklarını bil, bilinçli hareket et. Türkiye’de 15 hukuk alanında yapay zekâ destekli hukuk bilgi platformu.",
+        "email": "mailto:hakbileu@gmail.com"
+      }
+    </script>
+    <style id="kirabilge-viewport-reset">
+      html, body, #root {
+        height: 100%;
+        height: 100dvh;
+        width: 100%;
+        max-width: 100vw;
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-font-smoothing: antialiased;
+        margin: 0;
+        padding: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      textarea:focus, input:focus {
+        outline: none;
+      }
+    </style>
+`;
+
+function renderIndexHtml(filePath) {
+  let html = fs.readFileSync(filePath, 'utf-8');
+  html = html.replace(
+    /<meta name="viewport"[^>]*>/i,
+    '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />'
+  );
+  html = html.replace(/<title>.*?<\/title>/i, '');
+  html = html.replace('</head>', `${SEO_HEAD_INJECT}\n</head>`);
+  return html;
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -57,7 +118,15 @@ const server = http.createServer((req, res) => {
     res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream');
     if (ext === '.html') {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    } else if (safePath.includes('/_expo/static/') || safePath.includes('/assets/')) {
+      res.writeHead(200);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      res.end(renderIndexHtml(candidate));
+      return;
+    }
+    if (safePath.includes('/_expo/static/') || safePath.includes('/assets/')) {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
     res.writeHead(200);
@@ -78,7 +147,7 @@ const server = http.createServer((req, res) => {
       res.end();
       return;
     }
-    fs.createReadStream(indexFile).pipe(res);
+    res.end(renderIndexHtml(indexFile));
     return;
   }
 

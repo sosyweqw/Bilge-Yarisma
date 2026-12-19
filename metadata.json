@@ -1,6 +1,6 @@
 {
-  "name": "KiraBilge: Kira ve Tüketici Hakları Asistanı",
-  "description": "6098 sayılı Türk Borçlar Kanunu odaklı KiraBilge mobil uygulaması: konut kira hukuku soru-cevap, sözleşme analizi, deterministik kira artışı hesaplayıcı ve dilekçe taslağı oluşturucu.",
+  "name": "KiraBilge — Haklarını bil, bilinçli hareket et.",
+  "description": "Türkiye’de 15 temel hukuk alanında BİLGE-9B destekli minimalist yapay zekâ hukuk bilgi platformu.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

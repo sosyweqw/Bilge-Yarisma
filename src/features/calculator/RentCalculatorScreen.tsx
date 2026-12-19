@@ -201,7 +201,7 @@ export function RentCalculatorScreen() {
   const incYearChoices = [now.getFullYear() - 2, now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
 
   return (
-    <ScreenShell edges={['top']}>
+    <ScreenShell edges={['top']} maxWidth={920}>
       <HeaderBar
         title="Kira Artışı Hesapla"
         subtitle="Anında sonuç · TBK m. 344"

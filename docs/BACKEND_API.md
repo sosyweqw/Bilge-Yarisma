@@ -1,6 +1,6 @@
-# KiraBilge Mobil — FastAPI Backend API Sözleşmesi
+# HAKBİL — FastAPI Backend API Sözleşmesi
 
-Bu doküman, KiraBilge Expo / React Native mobil istemcisinin (`src/services/api/schemas.ts`) beklediği Python **FastAPI** uç noktalarını ve JSON şemalarını tanımlar.
+Bu doküman, HAKBİL Expo / React Native istemcisinin (`src/services/api/schemas.ts`) beklediği Python **FastAPI** uç noktalarını ve JSON şemalarını tanımlar.
 
 Mobil uygulama **model anahtarı veya RAG mantığı barındırmaz**. BİLGE modeli, vektör arama, OCR ve resmi TÜİK TÜFE veri doğrulaması bu backend katmanında çalışır.
 
@@ -18,9 +18,9 @@ Mobil uygulama **model anahtarı veya RAG mantığı barındırmaz**. BİLGE mod
 ```json
 {
   "status": "ok",
-  "service": "KiraBilge FastAPI",
+  "service": "HAKBİL FastAPI",
   "version": "1.0.0",
-  "model": "bilge-...",
+  "model": "bilge-9b",
   "timestamp": "2026-12-18T12:00:00Z"
 }
 ```

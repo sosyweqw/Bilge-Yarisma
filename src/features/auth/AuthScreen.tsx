@@ -16,7 +16,7 @@ import { ScreenShell } from '@/components/ui/ScreenShell';
 import { HeaderBar } from '@/components/ui/HeaderBar';
 import { Button } from '@/components/ui/Button';
 import { TextInputField } from '@/components/ui/TextInputField';
-import { KiraBilgeLogo } from '@/components/ui/KiraBilgeLogo';
+import { HakbilLogo } from '@/components/ui/HakbilLogo';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { motion } from '@/theme/tokens';
@@ -117,7 +117,7 @@ export function AuthScreen() {
   };
 
   return (
-    <ScreenShell edges={['top']}>
+    <ScreenShell edges={['top']} maxWidth={560}>
       <HeaderBar
         title={mode === 'login' ? 'Giriş Yap' : 'Hesap Oluştur'}
         subtitle="KiraBilge hesabınız"
@@ -136,7 +136,7 @@ export function AuthScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.brandIntro}>
-            <KiraBilgeLogo size={38} />
+            <HakbilLogo size={40} />
             <Text style={[typography.h1, { color: colors.textPrimary, marginTop: 14 }]}>
               {mode === 'login' ? 'Tekrar hoş geldiniz' : 'Ücretsiz hesap oluşturun'}
             </Text>

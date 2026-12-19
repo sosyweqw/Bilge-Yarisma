@@ -10,25 +10,21 @@ import {
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
-import { HeaderBar } from '@/components/ui/HeaderBar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { TextInputField } from '@/components/ui/TextInputField';
 import { ThemeSwitch } from '@/components/ui/ThemeSwitch';
 import { RoleTransitionOverlay } from '@/components/ui/RoleTransitionOverlay';
-import {
-  DisclaimerBanner,
-  HairlineDivider,
-  SectionHeader,
-  StatusIndicator,
-} from '@/components/ui/Common';
+import { HairlineDivider, StatusIndicator } from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
+import { useResponsive } from '@/hooks/useResponsive';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useHealthCheckMutation } from '@/hooks/useQueries';
+import { BRAND, openSupportEmail } from '@/constants/brand';
+import { LEGAL_DOMAINS } from '@/constants/legalDomains';
 import { COLOR_PALETTES, motion, PaletteId, ThemeMode } from '@/theme/tokens';
 import { formatPhoneTR } from '@/utils/authUtils';
 import {
@@ -39,7 +35,9 @@ import {
 } from '@/utils/haptics';
 import { UserRole } from '@/types';
 
-const ROLE_LABELS: Array<{ id: UserRole; label: string }> = [
+type ProfileTab = 'genel' | 'gorunum' | 'sistem';
+
+const ROLE_OPTIONS: Array<{ id: UserRole; label: string }> = [
   { id: 'kiraci', label: 'Kiracı' },
   { id: 'ev_sahibi', label: 'Ev sahibi' },
   { id: 'sozlesme_oncesi', label: 'Hazırlık' },
@@ -49,8 +47,8 @@ const QUICK_CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya'];
 
 export function SettingsScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { colors, typography, radius, sizes, isDark, palette } = useTheme();
+  const { colors, typography, radius, isDark, palette } = useTheme();
+  const { isDesktop, pagePaddingX, isShortHeight } = useResponsive();
 
   const setTheme = useAppStore((s) => s.setTheme);
   const setPalette = useAppStore((s) => s.setPalette);
@@ -58,6 +56,8 @@ export function SettingsScreen() {
   const setUserRole = useAppStore((s) => s.setUserRole);
   const userCity = useAppStore((s) => s.userCity);
   const setUserCity = useAppStore((s) => s.setUserCity);
+  const favoriteDomains = useAppStore((s) => s.favoriteDomains);
+  const toggleFavoriteDomain = useAppStore((s) => s.toggleFavoriteDomain);
   const apiBaseUrl = useAppStore((s) => s.apiBaseUrl);
   const setApiBaseUrl = useAppStore((s) => s.setApiBaseUrl);
   const mockMode = useAppStore((s) => s.mockMode);
@@ -72,9 +72,9 @@ export function SettingsScreen() {
   const clearAuthData = useAuthStore((s) => s.clearAuthData);
 
   const healthMutation = useHealthCheckMutation();
+  const [activeTab, setActiveTab] = useState<ProfileTab>('genel');
   const [urlInput, setUrlInput] = useState(apiBaseUrl);
   const [cityInput, setCityInput] = useState(userCity);
-  const [showDeveloper, setShowDeveloper] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [switchingRole, setSwitchingRole] = useState<UserRole | null>(null);
@@ -97,7 +97,7 @@ export function SettingsScreen() {
       triggerSuccessHaptic();
       setStatusNote(
         mockMode
-          ? 'Adres kaydedildi. Canlı bağlantı için Örnek Mod’u kapatın.'
+          ? 'Adres kaydedildi. Canlı BİLGE-9B bağlantısı için Örnek Mod’u kapatın.'
           : 'Sunucu bağlantısı doğrulandı.'
       );
     } catch {
@@ -135,400 +135,449 @@ export function SettingsScreen() {
 
   return (
     <ScreenShell edges={['top']}>
-      <HeaderBar title="Ayarlar" subtitle="Hesap, görünüm ve tercihleriniz" />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: sizes.tabBarBottomClearance + Math.max(insets.bottom, 0) },
+      <View
+        style={[
+          styles.root,
+          { paddingHorizontal: pagePaddingX, paddingTop: isDesktop ? 28 : isShortHeight ? 12 : 18 },
         ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
       >
-        {/* 1. Hesabım */}
-        <Animated.View entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}>
-          <SectionHeader title="Hesabım" />
-          {user ? (
-            <Card>
-              <View style={styles.accountRow}>
-                <View
+        <View style={[styles.topArea, isDesktop && styles.desktopMax]}>
+          <View style={styles.headerRow}>
+            <Text style={[typography.h1, { color: colors.textPrimary }]}>Profil</Text>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`İletişim: ${BRAND.email}`}
+              onPress={() => openSupportEmail('KiraBilge Destek')}
+              hitSlop={8}
+            >
+              <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                İletişim
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Segmented tabs keep settings neatly inside one viewport */}
+          <View
+            style={[
+              styles.tabsBar,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.sm,
+              },
+            ]}
+          >
+            {(
+              [
+                { id: 'genel', label: 'Genel' },
+                { id: 'gorunum', label: 'Görünüm' },
+                { id: 'sistem', label: 'Sunucu & Hakkında' },
+              ] as const
+            ).map((t) => {
+              const active = activeTab === t.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    setActiveTab(t.id);
+                  }}
                   style={[
-                    styles.avatarBox,
-                    { backgroundColor: colors.accent, borderRadius: radius.md },
+                    styles.tabBtn,
+                    {
+                      backgroundColor: active ? colors.surfaceElevated : 'transparent',
+                      borderColor: active ? colors.borderStrong : 'transparent',
+                      borderRadius: radius.xs,
+                    },
                   ]}
                 >
-                  <Text style={[typography.bodyMedium, { color: colors.textInverse, fontWeight: '700' }]}>
-                    {initials}
-                  </Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text numberOfLines={1} style={[typography.bodyMedium, { color: colors.textPrimary }]}>
-                    {user.email}
-                  </Text>
-                  <Text numberOfLines={1} style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
-                    {formatPhoneTR(user.phone)}
-                  </Text>
-                </View>
-              </View>
-              <View style={{ marginVertical: 14 }}>
-                <HairlineDivider />
-              </View>
-              <Button
-                title="Çıkış Yap"
-                variant="outline"
-                size="sm"
-                fullWidth
-                onPress={() => void handleLogout()}
-              />
-            </Card>
-          ) : (
-            <Card>
-              <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
-                Hesap oluşturun veya giriş yapın
-              </Text>
-              <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4, lineHeight: 18 }]}>
-                E-posta, telefon numarası ve şifrenizle hesabınızı güvenle yönetin.
-              </Text>
-              <View style={styles.authBtns}>
-                <Button
-                  title="Giriş Yap"
-                  variant="primary"
-                  size="sm"
-                  onPress={() => router.push({ pathname: '/auth', params: { mode: 'login' } })}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  title="Hesap Oluştur"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => router.push({ pathname: '/auth', params: { mode: 'register' } })}
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </Card>
-          )}
-        </Animated.View>
-
-        {/* 2. Görünüm & Renkler */}
-        <Animated.View
-          entering={FadeInDown.delay(35).duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
-          style={styles.sectionGap}
-        >
-          <SectionHeader title="Görünüm ve Renkler" />
-          <Card style={{ gap: 16 }}>
-            <View
-              style={[
-                styles.modeSegmented,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
-                  borderRadius: radius.md,
-                },
-              ]}
-            >
-              {(
-                [
-                  { id: 'dark', label: 'Koyu Tema', icon: 'moon' as const },
-                  { id: 'light', label: 'Açık Tema', icon: 'sun' as const },
-                ] as const
-              ).map((m) => {
-                const active = (isDark ? 'dark' : 'light') === m.id;
-                return (
-                  <Pressable
-                    key={m.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => handleSelectMode(m.id)}
+                  <Text
+                    numberOfLines={1}
                     style={[
-                      styles.modeBtn,
-                      {
-                        backgroundColor: active ? colors.surface : 'transparent',
-                        borderColor: active ? colors.borderStrong : 'transparent',
-                        borderRadius: radius.sm,
-                      },
+                      typography.captionMedium,
+                      { color: active ? colors.textPrimary : colors.textSecondary },
                     ]}
                   >
-                    <Feather
-                      name={m.icon}
-                      size={15}
-                      color={active ? colors.accentInk : colors.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        typography.captionMedium,
-                        { color: active ? colors.textPrimary : colors.textSecondary },
-                      ]}
-                    >
-                      {m.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    {t.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
 
-            <HairlineDivider />
-
-            <View>
-              <Text style={[typography.bodySmMedium, { color: colors.textPrimary, marginBottom: 10 }]}>
-                Uygulama rengi
-              </Text>
-              <View style={styles.paletteGrid}>
-                {COLOR_PALETTES.map((preset) => {
-                  const selected = preset.id === palette;
-                  const preview = isDark ? preset.dark : preset.light;
-                  return (
-                    <Pressable
-                      key={preset.id}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`${preset.name} renk paleti`}
-                      onPress={() => handleSelectPalette(preset.id)}
-                      style={({ pressed }) => [
-                        styles.paletteCard,
-                        {
-                          backgroundColor: selected ? colors.surfaceElevated : colors.bg,
-                          borderColor: selected ? colors.accent : colors.border,
-                          borderWidth: selected ? 1.5 : 1,
-                          borderRadius: radius.md,
-                          opacity: pressed ? 0.82 : 1,
-                        },
-                      ]}
-                    >
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={[styles.scrollInner, isDesktop && styles.desktopMax]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {activeTab === 'genel' ? (
+            <Animated.View
+              key="genel"
+              entering={FadeInDown.duration(motion.fastMs).easing(Easing.out(Easing.cubic))}
+              style={{ gap: 14 }}
+            >
+              {/* Account Card */}
+              <Card>
+                {user ? (
+                  <>
+                    <View style={styles.accountRow}>
                       <View
                         style={[
-                          styles.miniScreen,
+                          styles.avatarBox,
+                          { backgroundColor: colors.accent, borderRadius: radius.sm },
+                        ]}
+                      >
+                        <Text style={[typography.captionMedium, { color: colors.textInverse, fontWeight: '700' }]}>
+                          {initials}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                          {user.email}
+                        </Text>
+                        <Text numberOfLines={1} style={[typography.micro, { color: colors.textSecondary, marginTop: 2 }]}>
+                          {formatPhoneTR(user.phone)}
+                        </Text>
+                      </View>
+                      <Button title="Çıkış" variant="outline" size="sm" onPress={() => void handleLogout()} />
+                    </View>
+                  </>
+                ) : (
+                  <View style={styles.guestRow}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                        Hesap oluşturun veya giriş yapın
+                      </Text>
+                      <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 2 }]}>
+                        Kayıtlarınızı güvenle saklayın
+                      </Text>
+                    </View>
+                    <View style={styles.authBtns}>
+                      <Button
+                        title="Giriş"
+                        variant="primary"
+                        size="sm"
+                        onPress={() => router.push({ pathname: '/auth', params: { mode: 'login' } })}
+                      />
+                      <Button
+                        title="Kayıt"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => router.push({ pathname: '/auth', params: { mode: 'register' } })}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Card>
+
+              {/* Role & City */}
+              <Card style={{ gap: 12 }}>
+                <View>
+                  <Text style={[typography.captionMedium, { color: colors.textSecondary, marginBottom: 8 }]}>
+                    Kullanıcı durumu
+                  </Text>
+                  <View style={styles.roleRow}>
+                    {ROLE_OPTIONS.map((r) => {
+                      const active = userRole === r.id;
+                      return (
+                        <Pressable
+                          key={r.id}
+                          accessibilityRole="button"
+                          onPress={() => {
+                            if (r.id === userRole) return;
+                            triggerSelectionHaptic();
+                            setUserRole(r.id);
+                            setSwitchingRole(r.id);
+                          }}
+                          style={[
+                            styles.roleBtn,
+                            {
+                              backgroundColor: active ? colors.accent : colors.surfaceElevated,
+                              borderColor: active ? colors.accent : colors.border,
+                              borderRadius: radius.sm,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              typography.captionMedium,
+                              { color: active ? colors.textInverse : colors.textSecondary },
+                            ]}
+                          >
+                            {r.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={[typography.captionMedium, { color: colors.textSecondary, marginBottom: 6 }]}>
+                    Şehir
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6, marginBottom: 8 }}
+                  >
+                    {QUICK_CITIES.map((c) => {
+                      const active = cityInput === c;
+                      return (
+                        <Pressable
+                          key={c}
+                          onPress={() => {
+                            triggerSelectionHaptic();
+                            setCityInput(c);
+                            setUserCity(c);
+                          }}
+                          style={[
+                            styles.cityChip,
+                            {
+                              backgroundColor: active ? colors.accentSoft : colors.surfaceElevated,
+                              borderColor: active ? colors.accent : colors.border,
+                              borderRadius: radius.sm,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              typography.captionMedium,
+                              { color: active ? colors.accentInk : colors.textSecondary },
+                            ]}
+                          >
+                            {c}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                  <TextInputField
+                    value={cityInput}
+                    onChangeText={(val) => {
+                      setCityInput(val);
+                      setUserCity(val.trim() || 'İstanbul');
+                    }}
+                    placeholder="Farklı şehir yazın"
+                  />
+                </View>
+              </Card>
+
+              {/* Favorite Legal Domains */}
+              <Card style={{ gap: 10 }}>
+                <View style={styles.between}>
+                  <Text style={[typography.captionMedium, { color: colors.textSecondary }]}>
+                    Favori hukuk alanları
+                  </Text>
+                  <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                    {favoriteDomains.length} seçili
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {LEGAL_DOMAINS.map((d) => {
+                    const active = favoriteDomains.includes(d.id);
+                    return (
+                      <Pressable
+                        key={d.id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: active }}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          toggleFavoriteDomain(d.id);
+                        }}
+                        style={[
+                          styles.cityChip,
                           {
-                            backgroundColor: preview.bg,
-                            borderColor: preview.border,
+                            backgroundColor: active ? colors.accentSoft : colors.surfaceElevated,
+                            borderColor: active ? colors.accent : colors.border,
+                            borderRadius: radius.sm,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.micro,
+                            {
+                              color: active ? colors.accentInk : colors.textSecondary,
+                              fontWeight: active ? '600' : '500',
+                            },
+                          ]}
+                        >
+                          {d.shortName}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Card>
+
+              {/* Privacy & Reset */}
+              <Card>
+                {!confirmClear ? (
+                  <View style={styles.rowActions}>
+                    <Button
+                      title="Tanıtımı göster"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => {
+                        resetOnboarding();
+                        router.replace('/onboarding');
+                      }}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      title="Verileri sil"
+                      variant="danger"
+                      size="sm"
+                      onPress={() => setConfirmClear(true)}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                ) : (
+                  <View style={{ gap: 10 }}>
+                    <Text style={[typography.captionMedium, { color: colors.danger }]}>
+                      Hesabınız ve tüm kayıtlarınız bu cihazdan silinecek. Emin misiniz?
+                    </Text>
+                    <View style={styles.rowActions}>
+                      <Button
+                        title="Vazgeç"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => setConfirmClear(false)}
+                        style={{ flex: 1 }}
+                      />
+                      <Button
+                        title="Evet, sil"
+                        variant="danger"
+                        size="sm"
+                        onPress={() => void handleDeleteAll()}
+                        style={{ flex: 1 }}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Card>
+            </Animated.View>
+          ) : null}
+
+          {activeTab === 'gorunum' ? (
+            <Animated.View
+              key="gorunum"
+              entering={FadeInDown.duration(motion.fastMs).easing(Easing.out(Easing.cubic))}
+            >
+              <Card style={{ gap: 14 }}>
+                <View
+                  style={[
+                    styles.modeSegmented,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.border,
+                      borderRadius: radius.sm,
+                    },
+                  ]}
+                >
+                  {(
+                    [
+                      { id: 'dark', label: 'Koyu Tema', icon: 'moon' as const },
+                      { id: 'light', label: 'Açık Tema', icon: 'sun' as const },
+                    ] as const
+                  ).map((m) => {
+                    const active = (isDark ? 'dark' : 'light') === m.id;
+                    return (
+                      <Pressable
+                        key={m.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => handleSelectMode(m.id)}
+                        style={[
+                          styles.modeBtn,
+                          {
+                            backgroundColor: active ? colors.surface : 'transparent',
+                            borderColor: active ? colors.borderStrong : 'transparent',
                             borderRadius: radius.xs,
                           },
                         ]}
                       >
-                        <View style={styles.miniHeader}>
-                          <View style={[styles.miniBar, { backgroundColor: preview.surfaceElevated }]} />
-                          <View style={[styles.miniDot, { backgroundColor: preview.accent }]} />
-                        </View>
-                        <View
+                        <Feather
+                          name={m.icon}
+                          size={14}
+                          color={active ? colors.accentInk : colors.textSecondary}
+                        />
+                        <Text
                           style={[
-                            styles.miniSurface,
-                            { backgroundColor: preview.surface, borderColor: preview.borderSubtle },
+                            typography.captionMedium,
+                            { color: active ? colors.textPrimary : colors.textSecondary },
                           ]}
                         >
-                          <View style={[styles.miniLine, { backgroundColor: preview.textPrimary, width: '62%' }]} />
-                          <View style={[styles.miniLineThin, { backgroundColor: preview.textTertiary, width: '84%' }]} />
-                          <View style={[styles.miniBtn, { backgroundColor: preview.accent }]} />
-                        </View>
-                      </View>
+                          {m.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
-                      <View style={styles.paletteMetaRow}>
+                <HairlineDivider />
+
+                <View style={styles.paletteGrid}>
+                  {COLOR_PALETTES.map((preset) => {
+                    const selected = preset.id === palette;
+                    const preview = isDark ? preset.dark : preset.light;
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        onPress={() => handleSelectPalette(preset.id)}
+                        style={({ pressed }) => [
+                          styles.paletteCard,
+                          {
+                            backgroundColor: selected ? colors.surfaceElevated : colors.bg,
+                            borderColor: selected ? colors.accent : colors.border,
+                            borderWidth: selected ? 1.5 : 1,
+                            borderRadius: radius.sm,
+                            opacity: pressed ? 0.82 : 1,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.swatchDot,
+                            { backgroundColor: preview.accent, borderRadius: radius.xs },
+                          ]}
+                        />
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text numberOfLines={1} style={[typography.captionMedium, { color: colors.textPrimary }]}>
                             {preset.name}
                           </Text>
-                          <Text numberOfLines={1} style={[typography.micro, { color: colors.textTertiary, marginTop: 1 }]}>
+                          <Text numberOfLines={1} style={[typography.micro, { color: colors.textTertiary }]}>
                             {preset.description}
                           </Text>
                         </View>
-                        <View
-                          style={[
-                            styles.checkCircle,
-                            {
-                              backgroundColor: selected ? preview.accent : 'transparent',
-                              borderColor: selected ? preview.accent : colors.borderStrong,
-                            },
-                          ]}
-                        >
-                          {selected ? (
-                            <Feather name="check" size={11} color={preview.accentOn} />
-                          ) : null}
-                        </View>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          </Card>
-        </Animated.View>
-
-        {/* 3. Bilgilerim */}
-        <View style={styles.sectionGap}>
-          <SectionHeader title="Bilgilerim" />
-          <Card style={{ gap: 14 }}>
-            <View>
-              <Text style={[typography.captionMedium, { color: colors.textSecondary, marginBottom: 8 }]}>
-                Sizin durumunuz
-              </Text>
-              <View style={styles.roleRow}>
-                {ROLE_LABELS.map((r) => {
-                  const active = userRole === r.id;
-                  return (
-                    <Pressable
-                      key={r.id}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        if (r.id === userRole) return;
-                        triggerSelectionHaptic();
-                        setUserRole(r.id);
-                        setSwitchingRole(r.id);
-                      }}
-                      style={[
-                        styles.roleBtn,
-                        {
-                          backgroundColor: active ? colors.accent : colors.surfaceElevated,
-                          borderColor: active ? colors.accent : colors.border,
-                          borderRadius: radius.sm,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typography.captionMedium,
-                          { color: active ? colors.textInverse : colors.textSecondary },
-                        ]}
-                      >
-                        {r.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            <View>
-              <Text style={[typography.captionMedium, { color: colors.textSecondary, marginBottom: 8 }]}>
-                Şehir
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 10 }}>
-                {QUICK_CITIES.map((c) => {
-                  const active = cityInput === c;
-                  return (
-                    <Pressable
-                      key={c}
-                      onPress={() => {
-                        triggerSelectionHaptic();
-                        setCityInput(c);
-                        setUserCity(c);
-                      }}
-                      style={[
-                        styles.cityChip,
-                        {
-                          backgroundColor: active ? colors.accentSoft : colors.surfaceElevated,
-                          borderColor: active ? colors.accent : colors.border,
-                          borderRadius: radius.full,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          typography.captionMedium,
-                          { color: active ? colors.accentInk : colors.textSecondary },
-                        ]}
-                      >
-                        {c}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              <TextInputField
-                value={cityInput}
-                onChangeText={(val) => {
-                  setCityInput(val);
-                  setUserCity(val.trim() || 'İstanbul');
-                }}
-                placeholder="Farklı bir şehir yazın"
-              />
-            </View>
-          </Card>
-        </View>
-
-        {/* 4. Verilerim & Gizlilik */}
-        <View style={styles.sectionGap}>
-          <SectionHeader title="Verilerim ve Gizlilik" />
-          <Card>
-            <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 19 }]}>
-              Sözleşme kontrolünde TC kimlik, IBAN ve telefon numaralarınız cihazınızda otomatik gizlenir. İstediğiniz an tüm kayıtlarınızı silebilirsiniz.
-            </Text>
-
-            <View style={{ marginVertical: 14 }}>
-              <HairlineDivider />
-            </View>
-
-            {!confirmClear ? (
-              <View style={{ gap: 10 }}>
-                <Button
-                  title="Karşılama ekranını tekrar göster"
-                  variant="outline"
-                  size="sm"
-                  onPress={() => {
-                    resetOnboarding();
-                    router.replace('/onboarding');
-                  }}
-                />
-                <Button
-                  title="Tüm kayıtlarımı sil"
-                  variant="danger"
-                  size="sm"
-                  onPress={() => setConfirmClear(true)}
-                />
-              </View>
-            ) : (
-              <View style={{ gap: 10 }}>
-                <Text style={[typography.captionMedium, { color: colors.danger }]}>
-                  Hesabınız, sorularınız, hesaplarınız ve taslaklarınız bu cihazdan silinecek. Emin misiniz?
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button
-                    title="Vazgeç"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => setConfirmClear(false)}
-                    style={{ flex: 1 }}
-                  />
-                  <Button
-                    title="Evet, sil"
-                    variant="danger"
-                    size="sm"
-                    onPress={() => void handleDeleteAll()}
-                    style={{ flex: 1 }}
-                  />
+                        {selected ? (
+                          <Feather name="check" size={14} color={colors.accentInk} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
                 </View>
-              </View>
-            )}
-          </Card>
-        </View>
+              </Card>
+            </Animated.View>
+          ) : null}
 
-        {/* 5. Collapsible Developer / Connection Settings */}
-        <View style={styles.sectionGap}>
-          <Card padded={false}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                triggerLightHaptic();
-                setShowDeveloper((v) => !v);
-              }}
-              style={styles.devHeader}
+          {activeTab === 'sistem' ? (
+            <Animated.View
+              key="sistem"
+              entering={FadeInDown.duration(motion.fastMs).easing(Easing.out(Easing.cubic))}
+              style={{ gap: 14 }}
             >
-              <View style={{ flex: 1 }}>
-                <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
-                  Geliştirici ve Sunucu Ayarları
-                </Text>
-                <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>
-                  Özel sunucu bağlantısı (isteğe bağlı)
-                </Text>
-              </View>
-              <Feather
-                name={showDeveloper ? 'chevron-up' : 'chevron-down'}
-                size={18}
-                color={colors.textTertiary}
-              />
-            </Pressable>
-
-            {showDeveloper ? (
-              <View style={[styles.devBody, { borderTopColor: colors.borderSubtle }]}>
+              <Card style={{ gap: 12 }}>
                 <View style={styles.between}>
                   <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
-                    Bağlantı durumu
+                    {BRAND.modelLabel} bağlantı durumu
                   </Text>
                   <StatusIndicator
                     label={
@@ -545,18 +594,14 @@ export function SettingsScreen() {
                     tone={statusTone}
                   />
                 </View>
-
-                <View style={{ marginVertical: 12 }}>
-                  <HairlineDivider />
-                </View>
-
+                <HairlineDivider />
                 <View style={styles.between}>
                   <View style={{ flex: 1, paddingRight: 12 }}>
                     <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
                       Örnek Mod
                     </Text>
-                    <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>
-                      Sunucu olmadan yerel test verileriyle çalışır
+                    <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 2 }]}>
+                      Sunucu olmadan yerel test yanıtları üretir
                     </Text>
                   </View>
                   <ThemeSwitch
@@ -568,18 +613,16 @@ export function SettingsScreen() {
                     accessibilityLabel="Örnek modu aç veya kapat"
                   />
                 </View>
-
                 <TextInputField
-                  label="Sunucu adresi (API_BASE_URL)"
+                  label="API adresi (API_BASE_URL)"
                   value={urlInput}
                   onChangeText={setUrlInput}
                   placeholder="https://api.ornekdomain.tr"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  containerStyle={{ marginTop: 14 }}
                   helperText={
                     Platform.OS === 'web'
-                      ? 'Web önizlemesinde localStorage kullanılır.'
+                      ? 'Tarayıcıda yerel depolama alanında saklanır.'
                       : 'Cihazda şifreli saklama alanında tutulur.'
                   }
                 />
@@ -590,36 +633,42 @@ export function SettingsScreen() {
                   loading={healthMutation.isPending}
                   onPress={() => void handleSaveAndTest()}
                   fullWidth
-                  style={{ marginTop: 12 }}
                 />
                 {statusNote ? (
-                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 8 }]}>
+                  <Text style={[typography.micro, { color: colors.textSecondary }]}>
                     {statusNote}
                   </Text>
                 ) : null}
-              </View>
-            ) : null}
-          </Card>
-        </View>
+              </Card>
 
-        {/* 6. Hakkında */}
-        <View style={styles.sectionGap}>
-          <Card>
-            <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>KiraBilge</Text>
-            <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>
-              Sürüm 1.0.0 · Konut kira hukuku rehberi
-            </Text>
-          </Card>
-        </View>
+              <Card style={{ gap: 8 }}>
+                <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                  {BRAND.name} · v{BRAND.version}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 18 }]}>
+                  {BRAND.slogan} {BRAND.disclaimer}
+                </Text>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={`İletişim e-postası: ${BRAND.email}`}
+                  onPress={() => openSupportEmail('KiraBilge İletişim')}
+                  style={[styles.emailRow, { borderTopColor: colors.borderSubtle }]}
+                >
+                  <Feather name="mail" size={14} color={colors.accentInk} />
+                  <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                    {BRAND.email}
+                  </Text>
+                </Pressable>
+              </Card>
+            </Animated.View>
+          ) : null}
+        </ScrollView>
+      </View>
 
-        <View style={{ marginTop: 24 }}>
-          <DisclaimerBanner />
-        </View>
-      </ScrollView>
       <RoleTransitionOverlay
         visible={switchingRole !== null}
         role={switchingRole ?? userRole}
-        durationMs={1900}
+        durationMs={1800}
         onComplete={() => setSwitchingRole(null)}
       />
     </ScreenShell>
@@ -627,114 +676,67 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
+  root: {
+    flex: 1,
+    overflow: 'hidden',
   },
-  sectionGap: {
-    marginTop: 22,
+  topArea: {
+    flexShrink: 0,
+    marginBottom: 14,
+    width: '100%',
+  },
+  desktopMax: {
+    maxWidth: 780,
+    width: '100%',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  tabsBar: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    padding: 3,
+    gap: 3,
+  },
+  tabBtn: {
+    flex: 1,
+    minHeight: 34,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  flex: {
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollInner: {
+    paddingBottom: 20,
   },
   accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
+  guestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
   avatarBox: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   authBtns: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 14,
-  },
-  between: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  modeSegmented: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    padding: 4,
-    gap: 4,
-  },
-  modeBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    minHeight: 38,
-    borderWidth: 1,
-  },
-  paletteGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  paletteCard: {
-    width: '48.3%',
-    flexGrow: 1,
-    padding: 10,
-    gap: 10,
-  },
-  miniScreen: {
-    borderWidth: 1,
-    padding: 8,
-    gap: 6,
-  },
-  miniHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  miniBar: {
-    height: 5,
-    width: '42%',
-    borderRadius: 3,
-  },
-  miniDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  miniSurface: {
-    borderWidth: 1,
-    borderRadius: 5,
-    padding: 7,
-    gap: 5,
-  },
-  miniLine: {
-    height: 4,
-    borderRadius: 2,
-  },
-  miniLineThin: {
-    height: 3,
-    borderRadius: 2,
-    opacity: 0.7,
-  },
-  miniBtn: {
-    height: 6,
-    width: '46%',
-    borderRadius: 3,
-    marginTop: 2,
-  },
-  paletteMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  checkCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   roleRow: {
     flexDirection: 'row',
@@ -743,24 +745,62 @@ const styles = StyleSheet.create({
   roleBtn: {
     flex: 1,
     borderWidth: 1,
-    minHeight: 40,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cityChip: {
     borderWidth: 1,
-    paddingHorizontal: 13,
-    minHeight: 34,
+    paddingHorizontal: 12,
+    height: 32,
     justifyContent: 'center',
   },
-  devHeader: {
+  rowActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  modeSegmented: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    padding: 3,
+    gap: 3,
+  },
+  modeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    borderWidth: 1,
+  },
+  paletteGrid: {
+    gap: 8,
+  },
+  paletteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  swatchDot: {
+    width: 24,
+    height: 24,
+    flexShrink: 0,
+  },
+  between: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 16,
+    gap: 8,
   },
-  devBody: {
+  emailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     borderTopWidth: 1,
-    padding: 16,
+    paddingTop: 10,
+    marginTop: 4,
   },
 });

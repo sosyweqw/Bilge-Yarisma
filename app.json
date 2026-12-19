@@ -4,20 +4,21 @@
     "slug": "kirabilge",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./src/assets/logo.png",
     "scheme": "kirabilge",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#09090B",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "tr.kirabilge.app",
+      "bundleIdentifier": "tr.hakbil.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "Kira sözleşmesi sayfalarını taramak ve analiz etmek için kamera erişimi gereklidir.",
-        "NSPhotoLibraryUsageDescription": "Galerinizdeki kira sözleşmesi görsellerini analiz için seçebilmeniz amacıyla fotoğraf erişimi gereklidir."
+        "NSCameraUsageDescription": "Sözleşme sayfalarını taramak ve incelemek için kamera erişimi gereklidir.",
+        "NSPhotoLibraryUsageDescription": "Galerinizdeki sözleşme görsellerini incelemek amacıyla fotoğraf erişimi gereklidir."
       }
     },
     "android": {
-      "package": "tr.kirabilge.app",
+      "package": "tr.hakbil.app",
       "backgroundColor": "#09090B",
       "permissions": [
         "android.permission.CAMERA",
@@ -39,8 +40,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Kira sözleşmesi görsellerini seçmek için galeri erişimi gereklidir.",
-          "cameraPermission": "Kira sözleşmesi fotoğraflamak için kamera erişimi gereklidir."
+          "photosPermission": "Sözleşme görsellerini seçmek için galeri erişimi gereklidir.",
+          "cameraPermission": "Sözleşme fotoğraflamak için kamera erişimi gereklidir."
         }
       ],
       "expo-document-picker"
