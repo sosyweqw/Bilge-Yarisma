@@ -135,6 +135,10 @@ KiraBilge'nin temel amacı kira ve tüketici hakları konusunda bilgilendirme sa
 
 ## Neden KiraBilge?
 
+
+https://github.com/user-attachments/assets/223930a2-f039-451b-960f-4aa6b1d3b6fd
+
+
 Hukuki bilgiye ulaşmak çoğu zaman farklı internet sitelerini incelemeyi, kanun maddelerini okumayı ve karmaşık ifadeleri yorumlamayı gerektirir.
 
 KiraBilge bu süreci tek bir platformda daha kolay hâle getirmeyi hedefler.
