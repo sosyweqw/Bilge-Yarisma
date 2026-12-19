@@ -183,15 +183,15 @@ KiraBilge'nin hedefi avukatların yerini almak değil, insanların hakları hakk
 
 KiraBilge, farklı alanlarda görev alan bir ekip tarafından geliştirilmektedir.
 
-| 0 | Ekip Üyesi | Görev |
-|---|---|
-| 1 | Hulusi Eymen Çınar | Geliştirici / Kodlama |
-| 2 | Talha Avcu | Kalite Testi / İkinci Geliştirici |
-| 3 | Emir Alp Sarı | Geliştirici/ Kodlama |
-| 4 | Cemal Ege Sarı | Tasarım / Görsel Tasarım |
-| 5 | Yakup Emir Şahin | Reklam / Görsel Tasarım |
-| 6 | Mustafa Kılıç | Reklam / Görsel Tasarım |
-| 7 | Ahmet Alkım Yancar | Reklam / Görsel Tasarım |
+| No. | Ekip Üyesi | Görev ve Sorumluluk |
+|:---:|---|---|
+| 1 | Hulusi Eymen Çınar | Yazılım Geliştirme |
+| 2 | Talha Avcu | Kalite Kontrol ve Yazılım Geliştirme |
+| 3 | Emir Alp Sarı | Yazılım Geliştirme |
+| 4 | Cemal Ege Sarı | UI/UX ve Görsel Tasarım |
+| 5 | Yakup Emir Şahin | Reklam ve Görsel Tasarım |
+| 6 | Mustafa Kılıç | Reklam ve Görsel Tasarım |
+| 7 | Ahmet Alkım Yancar | Reklam ve Görsel Tasarım |
 
 ---
 
