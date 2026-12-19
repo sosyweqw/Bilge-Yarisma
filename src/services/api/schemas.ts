@@ -88,6 +88,29 @@ export interface DocumentGenerateResponseSchema {
   created_at: string;
 }
 
+export interface AuthRegisterRequestSchema {
+  email: string;
+  phone: string;
+  password: string;
+  password_confirm: string;
+}
+
+export interface AuthLoginRequestSchema {
+  identifier: string; // email or Turkish phone number
+  password: string;
+}
+
+export interface AuthResponseSchema {
+  access_token: string;
+  token_type: 'bearer';
+  user: {
+    id: string;
+    email: string;
+    phone: string;
+    created_at: string;
+  };
+}
+
 export const EXPECTED_ENDPOINTS = {
   health: '/api/v1/health',
   chat: '/api/v1/chat',
@@ -95,4 +118,8 @@ export const EXPECTED_ENDPOINTS = {
   analyzeContract: '/api/v1/contracts/analyze',
   calculateRent: '/api/v1/calculator/rent-increase',
   generateDocument: '/api/v1/documents/generate',
+  authRegister: '/api/v1/auth/register',
+  authLogin: '/api/v1/auth/login',
+  authLogout: '/api/v1/auth/logout',
+  authMe: '/api/v1/auth/me',
 } as const;

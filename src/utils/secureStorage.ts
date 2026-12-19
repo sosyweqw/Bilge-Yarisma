@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 /**
  * Platform-safe encrypted credential storage.
  * - Android / iOS: Hardware-backed Expo Secure Store (Keychain / Keystore)
- * - Web preview: localStorage fallback (non-sensitive config only)
+ * - Web preview: localStorage fallback
  */
 export async function setSecureItem(key: string, value: string): Promise<void> {
   if (Platform.OS === 'web') {
@@ -59,4 +59,6 @@ export async function deleteSecureItem(key: string): Promise<void> {
 export const SECURE_STORAGE_KEYS = {
   apiBaseUrl: 'kirabilge_api_base_url',
   apiSessionToken: 'kirabilge_api_session_token',
+  localAccounts: 'kirabilge_local_accounts_v1',
+  authSession: 'kirabilge_auth_session_v1',
 } as const;

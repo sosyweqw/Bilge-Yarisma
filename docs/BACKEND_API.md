@@ -114,3 +114,56 @@ Yanıt:
   "tone": "resmi"
 }
 ```
+
+### 7. Hesap Oluşturma
+`POST /api/v1/auth/register`
+
+İstek:
+```json
+{
+  "email": "ornek@eposta.com",
+  "phone": "+905551234567",
+  "password": "********",
+  "password_confirm": "********"
+}
+```
+
+Yanıt (`200` / `201`):
+```json
+{
+  "access_token": "eyJ...",
+  "token_type": "bearer",
+  "user": {
+    "id": "usr_123",
+    "email": "ornek@eposta.com",
+    "phone": "+905551234567",
+    "created_at": "2026-12-19T12:00:00Z"
+  }
+}
+```
+
+### 8. Giriş Yapma
+`POST /api/v1/auth/login`
+
+İstek (`identifier` e-posta veya Türkiye telefon numarası olabilir):
+```json
+{
+  "identifier": "ornek@eposta.com",
+  "password": "********"
+}
+```
+
+Yanıt: `register` ile aynı `AuthResponseSchema` yapısını döner.
+
+### 9. Çıkış Yapma
+`POST /api/v1/auth/logout`
+
+`Authorization: Bearer <token>` başlığıyla oturumu sonlandırır.
+
+### 10. Aktif Kullanıcı Bilgisi
+`GET /api/v1/auth/me`
+
+`Authorization: Bearer <token>` başlığıyla mevcut kullanıcı nesnesini (`id`, `email`, `phone`, `created_at`) döner.
+
+> **Not:** Örnek Mod açıkken hesap oluşturma ve giriş işlemleri cihazda Secure Store (web'de `localStorage`) üzerinde tuzlanmış özetle (salted hash) saklanır ve sunucuya gönderilmez.
+

@@ -1,121 +1,210 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
 import { HeaderBar } from '@/components/ui/HeaderBar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { TextInputField } from '@/components/ui/TextInputField';
-import { DisclaimerBanner, SectionHeader, StatusIndicator } from '@/components/ui/Common';
+import { DisclaimerBanner, HairlineDivider } from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useRentCalculationMutation } from '@/hooks/useQueries';
-import { PREVIEW_DEFAULT_TUFE_RATE } from '@/utils/rentCalculator';
+import { motion } from '@/theme/tokens';
+import {
+  calculateRentIncreaseDeterministic,
+  PREVIEW_DEFAULT_TUFE_RATE,
+} from '@/utils/rentCalculator';
 import {
   formatCurrencyTRY,
   formatDateTR,
   formatPercentTR,
-  isValidIsoDate,
   parseTurkishNumber,
 } from '@/utils/formatters';
-import { triggerSuccessHaptic, triggerWarningHaptic } from '@/utils/haptics';
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from '@/utils/haptics';
 import { RentCalculationResult } from '@/types';
+
+const RENT_PRESETS = [15000, 20000, 25000, 35000, 50000];
+const TR_MONTHS = [
+  'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
+  'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara',
+];
+const TR_MONTHS_LONG = [
+  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+];
+
+function pad2(n: number) {
+  return String(n).padStart(2, '0');
+}
+
+function buildIso(year: number, monthIndex: number) {
+  return `${year}-${pad2(monthIndex + 1)}-01`;
+}
+
+function parseYearMonth(iso: string): { year: number; month: number } {
+  const parts = iso.split('-');
+  const y = Number(parts[0]) || 2023;
+  const m = Math.max(0, Math.min(11, (Number(parts[1]) || 1) - 1));
+  return { year: y, month: m };
+}
 
 export function RentCalculatorScreen() {
   const router = useRouter();
-  const { colors, typography } = useTheme();
-  const mockMode = useAppStore((s) => s.mockMode);
+  const insets = useSafeAreaInsets();
+  const { colors, typography, radius } = useTheme();
   const setPendingDraftPreset = useAppStore((s) => s.setPendingDraftPreset);
+  const setPendingQuestion = useAppStore((s) => s.setPendingQuestion);
   const addCalculation = useHistoryStore((s) => s.addCalculation);
   const mutation = useRentCalculationMutation();
 
+  const now = new Date();
   const [currentRentText, setCurrentRentText] = useState('20000');
-  const [contractStartDate, setContractStartDate] = useState('2023-07-01');
-  const [increaseDate, setIncreaseDate] = useState(new Date().toISOString().slice(0, 10));
+  const [startYear, setStartYear] = useState(Math.max(2018, now.getFullYear() - 2));
+  const [startMonth, setStartMonth] = useState(now.getMonth());
+  const [incYear, setIncYear] = useState(now.getFullYear());
+  const [incMonth, setIncMonth] = useState(now.getMonth());
+  const [showDatePicker, setShowDatePicker] = useState<'start' | 'inc' | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   const [tufeText, setTufeText] = useState(String(PREVIEW_DEFAULT_TUFE_RATE).replace('.', ','));
   const [proposedRentText, setProposedRentText] = useState('');
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [result, setResult] = useState<RentCalculationResult | null>(null);
+  const [savedResult, setSavedResult] = useState<RentCalculationResult | null>(null);
 
-  const handleCalculate = async () => {
+  const contractStartDate = buildIso(startYear, startMonth);
+  const increaseDate = buildIso(incYear, incMonth);
+
+  const currentRentVal = parseTurkishNumber(currentRentText);
+  const tufeVal = tufeText.trim() ? parseTurkishNumber(tufeText) : PREVIEW_DEFAULT_TUFE_RATE;
+  const proposedVal = proposedRentText.trim() ? parseTurkishNumber(proposedRentText) : undefined;
+
+  const liveResult = useMemo(() => {
+    if (!Number.isFinite(currentRentVal) || currentRentVal <= 0) return null;
+    if (increaseDate < contractStartDate) return null;
+    const safeTufe =
+      Number.isFinite(tufeVal) && tufeVal >= 0 && tufeVal <= 300
+        ? tufeVal
+        : PREVIEW_DEFAULT_TUFE_RATE;
+    const safeProposed =
+      proposedVal !== undefined && Number.isFinite(proposedVal) && proposedVal > 0
+        ? proposedVal
+        : undefined;
+    return calculateRentIncreaseDeterministic(
+      {
+        currentRent: currentRentVal,
+        contractStartDate,
+        increaseDate,
+        manualTufeRate: safeTufe,
+        proposedRent: safeProposed,
+      },
+      { isMockData: true }
+    );
+  }, [currentRentVal, contractStartDate, increaseDate, tufeVal, proposedVal]);
+
+  const activeResult = savedResult ?? liveResult;
+
+  const adjustRent = (delta: number) => {
+    triggerLightHaptic();
+    const base = Number.isFinite(currentRentVal) && currentRentVal > 0 ? currentRentVal : 20000;
+    const next = Math.max(1000, base + delta);
+    setCurrentRentText(String(Math.round(next)));
+    setSavedResult(null);
+    setSavedNotice(null);
+  };
+
+  const handleSaveCalculation = async () => {
     setErrorMsg(null);
-    const currentRent = parseTurkishNumber(currentRentText);
-    if (!Number.isFinite(currentRent) || currentRent <= 0) {
-      setErrorMsg('Lütfen geçerli bir mevcut aylık kira tutarı girin.');
-      return;
-    }
-    if (!isValidIsoDate(contractStartDate)) {
-      setErrorMsg('Sözleşme başlangıç tarihi YYYY-AA-GG formatında olmalıdır (ör. 2023-07-01).');
-      return;
-    }
-    if (!isValidIsoDate(increaseDate)) {
-      setErrorMsg('Artış tarihi YYYY-AA-GG formatında olmalıdır (ör. 2026-07-01).');
+    setSavedNotice(null);
+    if (!Number.isFinite(currentRentVal) || currentRentVal <= 0) {
+      setErrorMsg('Lütfen geçerli bir kira tutarı girin.');
       return;
     }
     if (increaseDate < contractStartDate) {
-      setErrorMsg('Artış tarihi sözleşme başlangıç tarihinden önce olamaz.');
+      setErrorMsg('Zam tarihi sözleşme başlangıcından önce olamaz.');
       return;
     }
-
-    const manualTufe = tufeText.trim() ? parseTurkishNumber(tufeText) : undefined;
-    if (manualTufe !== undefined && (!Number.isFinite(manualTufe) || manualTufe < 0 || manualTufe > 300)) {
-      setErrorMsg('TÜFE oranı 0 ile 300 arasında geçerli bir sayı olmalıdır.');
-      return;
-    }
-
-    const proposedRent = proposedRentText.trim() ? parseTurkishNumber(proposedRentText) : undefined;
-    if (proposedRent !== undefined && (!Number.isFinite(proposedRent) || proposedRent <= 0)) {
-      setErrorMsg('Talep edilen kira tutarı geçerli bir pozitif sayı olmalıdır.');
+    if (!Number.isFinite(tufeVal) || tufeVal < 0 || tufeVal > 300) {
+      setErrorMsg('TÜFE oranı 0 ile 300 arasında olmalıdır.');
       return;
     }
 
     try {
       const { data, isMockData } = await mutation.mutateAsync({
-        currentRent,
+        currentRent: currentRentVal,
         contractStartDate,
         increaseDate,
-        manualTufeRate: manualTufe,
-        proposedRent,
+        manualTufeRate: tufeVal,
+        proposedRent: proposedVal && proposedVal > 0 ? proposedVal : undefined,
       });
       const fullResult: RentCalculationResult = { ...data, isMockData };
-      setResult(fullResult);
+      setSavedResult(fullResult);
       addCalculation(fullResult);
       triggerSuccessHaptic();
+      setSavedNotice('Hesaplama Geçmiş’e kaydedildi.');
     } catch (err) {
       triggerWarningHaptic();
-      setErrorMsg(err instanceof Error ? err.message : 'Hesaplama gerçekleştirilemedi.');
+      setErrorMsg(err instanceof Error ? err.message : 'Hesaplama tamamlanamadı.');
     }
   };
 
   const handleCreateObjectionDraft = () => {
-    if (!result) return;
+    if (!activeResult) return;
+    triggerLightHaptic();
     setPendingDraftPreset({
       templateId: 'kira_artis_itiraz',
       fields: {
-        contractDate: formatDateTR(result.contractStartDate),
-        currentRent: String(result.currentRent),
-        requestedRent: result.proposedRent ? String(result.proposedRent) : '',
-        legalLimitPercent: String(result.appliedLimitPercent).replace('.', ','),
-        legalMaxRent: String(result.maxLegalRent),
+        contractDate: formatDateTR(activeResult.contractStartDate),
+        currentRent: String(activeResult.currentRent),
+        requestedRent: activeResult.proposedRent ? String(activeResult.proposedRent) : '',
+        legalLimitPercent: String(activeResult.appliedLimitPercent).replace('.', ','),
+        legalMaxRent: String(activeResult.maxLegalRent),
       },
     });
     router.push('/documents/generator');
   };
 
+  const handleAskAssistant = () => {
+    if (!activeResult) return;
+    triggerLightHaptic();
+    const q = activeResult.isProposalAboveLimit && activeResult.proposedRent
+      ? `Mevcut kiram ${formatCurrencyTRY(activeResult.currentRent)}. Ev sahibim ${formatCurrencyTRY(activeResult.proposedRent)} istiyor. Yasal üst sınır ${formatCurrencyTRY(activeResult.maxLegalRent)} görünüyor, nasıl itiraz edebilirim?`
+      : `Mevcut kiram ${formatCurrencyTRY(activeResult.currentRent)}, sözleşmem ${TR_MONTHS_LONG[startMonth]} ${startYear} başlangıçlı. Kira artışı haklarım nelerdir?`;
+    setPendingQuestion(q);
+    router.push('/(tabs)/assistant');
+  };
+
+  const maxBarValue = activeResult
+    ? Math.max(activeResult.maxLegalRent, activeResult.proposedRent ?? 0, activeResult.currentRent)
+    : 1;
+
+  const yearChoices = Array.from({ length: 10 }, (_, i) => now.getFullYear() - 8 + i);
+  const incYearChoices = [now.getFullYear() - 2, now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
+
   return (
     <ScreenShell edges={['top']}>
       <HeaderBar
-        title="Kira Artışı Hesaplayıcı"
-        subtitle="TBK m. 344 · Deterministik hesaplama"
+        title="Kira Artışı Hesapla"
+        subtitle="Anında sonuç · TBK m. 344"
         showBack
       />
       <KeyboardAvoidingView
@@ -123,176 +212,480 @@ export function RentCalculatorScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 36 + Math.max(insets.bottom, 12) },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Card>
-            <View style={{ gap: 14 }}>
-              <TextInputField
-                label="Mevcut Aylık Kira (TL)"
-                value={currentRentText}
-                onChangeText={setCurrentRentText}
-                keyboardType="numeric"
-                placeholder="Örn. 20000"
-              />
+          {/* Step 1: Rent Amount with Stepper & Presets */}
+          <Card style={{ gap: 14 }}>
+            <Text style={[typography.bodySmMedium, { color: colors.textSecondary }]}>
+              Şu anki aylık kiranız
+            </Text>
 
-              <View style={styles.row2}>
-                <TextInputField
-                  label="Sözleşme Başlangıcı"
-                  value={contractStartDate}
-                  onChangeText={setContractStartDate}
-                  placeholder="YYYY-AA-GG"
-                  containerStyle={{ flex: 1 }}
+            <View style={styles.stepperRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="1000 lira azalt"
+                onPress={() => adjustRent(-1000)}
+                style={({ pressed }) => [
+                  styles.stepBtn,
+                  {
+                    backgroundColor: pressed ? colors.surfacePressed : colors.surfaceElevated,
+                    borderColor: colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Feather name="minus" size={18} color={colors.textPrimary} />
+              </Pressable>
+
+              <View
+                style={[
+                  styles.rentInputBox,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <TextInput
+                  value={currentRentText}
+                  onChangeText={(t) => {
+                    setCurrentRentText(t);
+                    setSavedResult(null);
+                    setSavedNotice(null);
+                  }}
+                  keyboardType="numeric"
+                  placeholder="20000"
+                  placeholderTextColor={colors.textTertiary}
+                  accessibilityLabel="Mevcut aylık kira tutarı"
+                  style={[styles.rentInput, { color: colors.textPrimary }]}
                 />
-                <TextInputField
-                  label="Artış Tarihi"
-                  value={increaseDate}
-                  onChangeText={setIncreaseDate}
-                  placeholder="YYYY-AA-GG"
-                  containerStyle={{ flex: 1 }}
-                />
+                <Text style={[typography.h3, { color: colors.textTertiary }]}>₺</Text>
               </View>
 
-              <TextInputField
-                label="TÜFE 12 Aylık Ortalama Oranı (%)"
-                value={tufeText}
-                onChangeText={setTufeText}
-                keyboardType="numeric"
-                placeholder="Örn. 43,23"
-                helperText="Örnek modda varsayılan referans değer gösterilir. Güncel resmi oran için tuik.gov.tr duyurusunu giriniz."
-              />
-
-              <TextInputField
-                label="Ev Sahibinin Talep Ettiği Kira (TL — isteğe bağlı)"
-                value={proposedRentText}
-                onChangeText={setProposedRentText}
-                keyboardType="numeric"
-                placeholder="Örn. 34000"
-                helperText="Yasal üst sınırla karşılaştırma yapmak için doldurabilirsiniz."
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="1000 lira artır"
+                onPress={() => adjustRent(1000)}
+                style={({ pressed }) => [
+                  styles.stepBtn,
+                  {
+                    backgroundColor: pressed ? colors.surfacePressed : colors.surfaceElevated,
+                    borderColor: colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Feather name="plus" size={18} color={colors.textPrimary} />
+              </Pressable>
             </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.presetStrip}
+            >
+              {RENT_PRESETS.map((amt) => {
+                const active = Math.round(currentRentVal) === amt;
+                return (
+                  <Pressable
+                    key={amt}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      triggerSelectionHaptic();
+                      setCurrentRentText(String(amt));
+                      setSavedResult(null);
+                      setSavedNotice(null);
+                    }}
+                    style={[
+                      styles.presetChip,
+                      {
+                        backgroundColor: active ? colors.accent : colors.surfaceElevated,
+                        borderColor: active ? colors.accent : colors.border,
+                        borderRadius: radius.full,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        typography.captionMedium,
+                        { color: active ? colors.textInverse : colors.textSecondary },
+                      ]}
+                    >
+                      {(amt / 1000).toFixed(0)}.000 ₺
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            <HairlineDivider />
+
+            {/* Optional Landlord Proposed Rent */}
+            <TextInputField
+              label="Ev sahibinin istediği kira (isteğe bağlı)"
+              value={proposedRentText}
+              onChangeText={(t) => {
+                setProposedRentText(t);
+                setSavedResult(null);
+                setSavedNotice(null);
+              }}
+              keyboardType="numeric"
+              placeholder="Örn: 34000 — farkı hemen görelim"
+            />
           </Card>
 
-          {errorMsg ? (
-            <Card tone="danger" style={{ marginTop: 12 }}>
-              <Text style={[typography.bodySm, { color: colors.danger }]}>{errorMsg}</Text>
-            </Card>
-          ) : null}
-
-          <Button
-            title={mutation.isPending ? 'Hesaplanıyor…' : 'Yasal Üst Sınırı Hesapla'}
-            onPress={() => void handleCalculate()}
-            loading={mutation.isPending}
-            fullWidth
-            style={{ marginTop: 14 }}
-          />
-
-          {result ? (
-            <View style={{ marginTop: 26, gap: 12 }}>
-              <SectionHeader title="Hesaplama Sonucu" />
-              <Card tone="elevated">
-                <View style={styles.topMeta}>
+          {/* LIVE RESULT HERO CARD */}
+          {activeResult ? (
+            <Animated.View
+              entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
+              style={{ marginTop: 14 }}
+            >
+              <Card
+                tone="accent"
+                style={{ gap: 14 }}
+              >
+                <View style={styles.resultTop}>
                   <Text style={[typography.captionMedium, { color: colors.textSecondary }]}>
-                    Uygulanabilecek En Yüksek Kira
+                    Uygulanabilecek en yüksek kira
                   </Text>
-                  <StatusIndicator
-                    label={result.isMockData ? 'Örnek Mod Verisi' : 'Backend Hesabı'}
-                    tone={result.isMockData ? 'warning' : 'success'}
-                  />
+                  <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                    {formatPercentTR(activeResult.appliedLimitPercent)} sınır
+                  </Text>
                 </View>
 
-                <Text
-                  style={[
-                    styles.bigAmount,
-                    { color: colors.textPrimary, marginTop: 8 },
-                  ]}
-                >
-                  {formatCurrencyTRY(result.maxLegalRent)}
-                </Text>
-
-                <View style={[styles.metricRow, { borderTopColor: colors.border }]}>
-                  <View style={styles.metricCol}>
-                    <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                      Üst Sınır Oranı
-                    </Text>
-                    <Text style={[typography.mono, { color: colors.accent, marginTop: 2, fontSize: 16 }]}>
-                      {formatPercentTR(result.appliedLimitPercent)}
-                    </Text>
-                  </View>
-                  <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-                  <View style={styles.metricCol}>
-                    <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                      Maks. Artış Tutarı
-                    </Text>
-                    <Text style={[typography.mono, { color: colors.textPrimary, marginTop: 2, fontSize: 16 }]}>
-                      +{formatCurrencyTRY(result.maxIncreaseAmount)}
-                    </Text>
-                  </View>
+                <View>
+                  <Text style={[styles.bigAmount, { color: colors.textPrimary }]}>
+                    {formatCurrencyTRY(activeResult.maxLegalRent)}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                    Aylık en fazla +{formatCurrencyTRY(activeResult.maxIncreaseAmount)} artış
+                  </Text>
                 </View>
 
-                {result.proposedRent !== undefined ? (
-                  <Card
-                    tone={result.isProposalAboveLimit ? 'danger' : 'default'}
-                    style={{ marginTop: 14, padding: 12 }}
+                {/* Visual Comparison Bars */}
+                <View style={{ gap: 9, marginTop: 2 }}>
+                  <View style={styles.barGroup}>
+                    <View style={styles.barLabelRow}>
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>Mevcut kira</Text>
+                      <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
+                        {formatCurrencyTRY(activeResult.currentRent)}
+                      </Text>
+                    </View>
+                    <View style={[styles.barTrack, { backgroundColor: colors.surface }]}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            width: `${Math.max(8, (activeResult.currentRent / maxBarValue) * 100)}%`,
+                            backgroundColor: colors.textTertiary,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.barGroup}>
+                    <View style={styles.barLabelRow}>
+                      <Text style={[typography.caption, { color: colors.textSecondary }]}>Yasal sınır</Text>
+                      <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                        {formatCurrencyTRY(activeResult.maxLegalRent)}
+                      </Text>
+                    </View>
+                    <View style={[styles.barTrack, { backgroundColor: colors.surface }]}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            width: `${Math.max(8, (activeResult.maxLegalRent / maxBarValue) * 100)}%`,
+                            backgroundColor: colors.accent,
+                          },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  {activeResult.proposedRent !== undefined ? (
+                    <View style={styles.barGroup}>
+                      <View style={styles.barLabelRow}>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>İstenen kira</Text>
+                        <Text
+                          style={[
+                            typography.captionMedium,
+                            { color: activeResult.isProposalAboveLimit ? colors.danger : colors.success },
+                          ]}
+                        >
+                          {formatCurrencyTRY(activeResult.proposedRent)}
+                        </Text>
+                      </View>
+                      <View style={[styles.barTrack, { backgroundColor: colors.surface }]}>
+                        <View
+                          style={[
+                            styles.barFill,
+                            {
+                              width: `${Math.max(8, (activeResult.proposedRent / maxBarValue) * 100)}%`,
+                              backgroundColor: activeResult.isProposalAboveLimit
+                                ? colors.danger
+                                : colors.success,
+                            },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+
+                {activeResult.proposedRent !== undefined ? (
+                  <View
+                    style={[
+                      styles.diffBanner,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: activeResult.isProposalAboveLimit
+                          ? colors.dangerBorder
+                          : colors.successBorder,
+                        borderRadius: radius.md,
+                      },
+                    ]}
                   >
                     <Text
                       style={[
                         typography.bodySmMedium,
-                        { color: result.isProposalAboveLimit ? colors.danger : colors.success },
+                        { color: activeResult.isProposalAboveLimit ? colors.danger : colors.success },
                       ]}
                     >
-                      {result.isProposalAboveLimit
-                        ? `Talep edilen ${formatCurrencyTRY(result.proposedRent)} (${formatPercentTR(result.proposedPercent ?? 0)}), yasal sınırı ${formatCurrencyTRY(result.differenceFromLegal ?? 0)} aşıyor.`
-                        : `Talep edilen ${formatCurrencyTRY(result.proposedRent)} (${formatPercentTR(result.proposedPercent ?? 0)}) yasal üst sınırın içinde kalıyor.`}
+                      {activeResult.isProposalAboveLimit
+                        ? `Yasal sınırın aylık ${formatCurrencyTRY(activeResult.differenceFromLegal ?? 0)} üzerinde`
+                        : 'İstenen kira yasal sınır içinde'}
                     </Text>
-                  </Card>
+                    {activeResult.isProposalAboveLimit ? (
+                      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                        Bu da yılda toplam {formatCurrencyTRY((activeResult.differenceFromLegal ?? 0) * 12)} fazla ödeme demektir.
+                      </Text>
+                    ) : null}
+                  </View>
                 ) : null}
 
-                <View style={{ marginTop: 14, gap: 4 }}>
-                  <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                    Resmi Veri Kaynağı ve Tarih
+                {activeResult.isFiveYearEligible ? (
+                  <Text style={[typography.caption, { color: colors.warning, lineHeight: 18 }]}>
+                    Sözleşmeniz 5 yılı doldurmuş görünüyor. Bu durumda ev sahibi emsal kiralara göre kira tespit davası açabilir.
                   </Text>
-                  <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                    {result.officialDataSource}
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                    Referans: {result.dataReferenceDate}
-                  </Text>
+                ) : null}
+
+                {/* Direct Action Buttons */}
+                <View style={styles.resultActions}>
+                  <Button
+                    title="İtiraz Yazısı Hazırla"
+                    variant="primary"
+                    size="sm"
+                    onPress={handleCreateObjectionDraft}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    title="Asistana Sor"
+                    variant="secondary"
+                    size="sm"
+                    onPress={handleAskAssistant}
+                    style={{ flex: 1 }}
+                  />
                 </View>
               </Card>
-
-              <Card>
-                <Text style={[typography.h3, { color: colors.textPrimary, marginBottom: 8 }]}>
-                  Hesaplama Dökümü
-                </Text>
-                <View style={{ gap: 6 }}>
-                  {result.breakdown.map((line, i) => (
-                    <Text key={i} style={[typography.bodySm, { color: colors.textSecondary }]}>
-                      {line}
-                    </Text>
-                  ))}
-                </View>
-              </Card>
-
-              <Button
-                title="Bu Hesapla İtiraz Taslağı Oluştur"
-                variant="secondary"
-                icon={<Feather name="edit-3" size={16} color={colors.textPrimary} />}
-                onPress={handleCreateObjectionDraft}
-                fullWidth
-              />
-            </View>
+            </Animated.View>
           ) : null}
 
+          {/* Easy Visual Date Picker Cards */}
+          <Card style={{ marginTop: 14, gap: 12 }}>
+            <Text style={[typography.bodySmMedium, { color: colors.textSecondary }]}>
+              Sözleşme ve zam tarihleri
+            </Text>
+
+            <View style={styles.dateRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  triggerLightHaptic();
+                  setShowDatePicker((p) => (p === 'start' ? null : 'start'));
+                }}
+                style={[
+                  styles.dateBox,
+                  {
+                    backgroundColor: showDatePicker === 'start' ? colors.accentSoft : colors.surfaceElevated,
+                    borderColor: showDatePicker === 'start' ? colors.accent : colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Text style={[typography.micro, { color: colors.textTertiary }]}>Başlangıç</Text>
+                <Text style={[typography.bodySmMedium, { color: colors.textPrimary, marginTop: 2 }]}>
+                  {TR_MONTHS_LONG[startMonth]} {startYear}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  triggerLightHaptic();
+                  setShowDatePicker((p) => (p === 'inc' ? null : 'inc'));
+                }}
+                style={[
+                  styles.dateBox,
+                  {
+                    backgroundColor: showDatePicker === 'inc' ? colors.accentSoft : colors.surfaceElevated,
+                    borderColor: showDatePicker === 'inc' ? colors.accent : colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Text style={[typography.micro, { color: colors.textTertiary }]}>Zam tarihi</Text>
+                <Text style={[typography.bodySmMedium, { color: colors.textPrimary, marginTop: 2 }]}>
+                  {TR_MONTHS_LONG[incMonth]} {incYear}
+                </Text>
+              </Pressable>
+            </View>
+
+            {showDatePicker ? (
+              <Animated.View
+                entering={FadeInDown.duration(motion.fastMs)}
+                style={[styles.pickerPanel, { borderTopColor: colors.borderSubtle }]}
+              >
+                <Text style={[typography.caption, { color: colors.textTertiary, marginBottom: 6 }]}>
+                  {showDatePicker === 'start' ? 'Başlangıç yılı' : 'Zam yılı'}
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  {(showDatePicker === 'start' ? yearChoices : incYearChoices).map((y) => {
+                    const active = showDatePicker === 'start' ? startYear === y : incYear === y;
+                    return (
+                      <Pressable
+                        key={y}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          if (showDatePicker === 'start') setStartYear(y);
+                          else setIncYear(y);
+                          setSavedResult(null);
+                        }}
+                        style={[
+                          styles.miniChip,
+                          {
+                            backgroundColor: active ? colors.accent : colors.surfaceElevated,
+                            borderColor: active ? colors.accent : colors.border,
+                            borderRadius: radius.sm,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.captionMedium,
+                            { color: active ? colors.textInverse : colors.textSecondary },
+                          ]}
+                        >
+                          {y}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 12, marginBottom: 6 }]}>
+                  Ay seçin
+                </Text>
+                <View style={styles.monthGrid}>
+                  {TR_MONTHS.map((m, idx) => {
+                    const active = showDatePicker === 'start' ? startMonth === idx : incMonth === idx;
+                    return (
+                      <Pressable
+                        key={m}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          if (showDatePicker === 'start') setStartMonth(idx);
+                          else setIncMonth(idx);
+                          setShowDatePicker(null);
+                          setSavedResult(null);
+                        }}
+                        style={[
+                          styles.monthChip,
+                          {
+                            backgroundColor: active ? colors.accent : colors.surfaceElevated,
+                            borderColor: active ? colors.accent : colors.border,
+                            borderRadius: radius.sm,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            typography.captionMedium,
+                            { color: active ? colors.textInverse : colors.textSecondary },
+                          ]}
+                        >
+                          {m}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Animated.View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                triggerLightHaptic();
+                setShowAdvanced((v) => !v);
+              }}
+              style={[styles.expandToggle, { borderTopColor: colors.borderSubtle }]}
+            >
+              <Text style={[typography.captionMedium, { color: colors.textSecondary }]}>
+                TÜFE oranını elle değiştir (%{tufeText})
+              </Text>
+              <Feather
+                name={showAdvanced ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={colors.textTertiary}
+              />
+            </Pressable>
+
+            {showAdvanced ? (
+              <TextInputField
+                label="TÜFE 12 aylık ortalama (%)"
+                value={tufeText}
+                onChangeText={(t) => {
+                  setTufeText(t);
+                  setSavedResult(null);
+                }}
+                keyboardType="numeric"
+                placeholder="43,23"
+                helperText="Güncel resmi oranı tuik.gov.tr adresinden kontrol edebilirsiniz."
+              />
+            ) : null}
+          </Card>
+
+          {errorMsg ? (
+            <Text style={[typography.captionMedium, { color: colors.danger, marginTop: 10 }]}>
+              {errorMsg}
+            </Text>
+          ) : null}
+
+          {savedNotice ? (
+            <Text style={[typography.captionMedium, { color: colors.success, marginTop: 10 }]}>
+              {savedNotice}
+            </Text>
+          ) : null}
+
+          <Button
+            title={mutation.isPending ? 'Kaydediliyor...' : 'Hesabı Geçmişe Kaydet'}
+            variant="secondary"
+            loading={mutation.isPending}
+            onPress={() => void handleSaveCalculation()}
+            fullWidth
+            style={{ marginTop: 14 }}
+          />
+
           <View style={{ marginTop: 22 }}>
-            <DisclaimerBanner
-              text={
-                mockMode
-                  ? 'Örnek Mod etkin: Hesaplama deterministik kodla yapılır, ancak TÜFE oranı manuel veya örnek referanstır. Canlı kullanımda resmi TÜİK verisi FastAPI backend tarafından doğrulanır.'
-                  : 'Hesaplama dil modeli tarafından değil, deterministik sunucu kodu tarafından gerçekleştirilir.'
-              }
-            />
+            <DisclaimerBanner text="Bu hesaplama otomatik matematiksel formülle yapılır. Güncel resmi TÜFE oranını göndermeden önce tuik.gov.tr üzerinden kontrol etmenizi öneririz." />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -300,42 +693,129 @@ export function RentCalculatorScreen() {
   );
 }
 
+// Keep unused helper reference suppressed cleanly for future ISO editing
+void parseYearMonth;
+
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 32,
+    paddingTop: 16,
   },
-  row2: {
+  stepperRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
   },
-  topMeta: {
+  stepBtn: {
+    width: 48,
+    height: 50,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rentInputBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    height: 50,
+  },
+  rentInput: {
+    flex: 1,
+    fontSize: 22,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+  },
+  presetStrip: {
+    gap: 8,
+  },
+  presetChip: {
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  resultTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   bigAmount: {
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 34,
+    lineHeight: 40,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
-    letterSpacing: -0.6,
+    letterSpacing: -0.8,
   },
-  metricRow: {
+  barGroup: {
+    gap: 4,
+  },
+  barLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 16,
-    paddingTop: 14,
+    justifyContent: 'space-between',
+  },
+  barTrack: {
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  diffBanner: {
+    borderWidth: 1,
+    padding: 12,
+  },
+  resultActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  dateBox: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  pickerPanel: {
+    paddingTop: 12,
     borderTopWidth: 1,
   },
-  metricCol: {
-    flex: 1,
+  miniChip: {
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    minHeight: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  metricDivider: {
-    width: 1,
-    height: 36,
-    marginHorizontal: 14,
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  monthChip: {
+    width: '23%',
+    flexGrow: 1,
+    borderWidth: 1,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expandToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    borderTopWidth: 1,
+    minHeight: 34,
   },
 });

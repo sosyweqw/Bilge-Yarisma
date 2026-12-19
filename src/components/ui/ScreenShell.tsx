@@ -8,10 +8,6 @@ interface ScreenShellProps {
   edges?: Array<'top' | 'bottom' | 'left' | 'right'>;
 }
 
-/**
- * Responsive screen wrapper.
- * Full-bleed edge-to-edge on Android/iOS phones, cleanly framed centered layout on wide web viewports.
- */
 export function ScreenShell({ children, edges = ['top'] }: ScreenShellProps) {
   const { colors, sizes } = useTheme();
   return (
@@ -30,7 +26,7 @@ export function ScreenShell({ children, edges = ['top'] }: ScreenShellProps) {
           {
             backgroundColor: colors.bg,
             maxWidth: Platform.OS === 'web' ? sizes.contentMaxWidth : undefined,
-            borderColor: Platform.OS === 'web' ? colors.border : 'transparent',
+            borderColor: Platform.OS === 'web' ? colors.borderSubtle : 'transparent',
           },
         ]}
       >

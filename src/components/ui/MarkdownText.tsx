@@ -64,7 +64,7 @@ export function MarkdownText({ content, color }: MarkdownTextProps) {
         if (line.startsWith('- ') || line.startsWith('• ')) {
           return (
             <View key={index} style={styles.bulletRow}>
-              <Text style={[styles.bulletGlyph, { color: colors.accent }]}>•</Text>
+              <Text style={[styles.bulletGlyph, { color: colors.accentInk }]}>•</Text>
               <Text style={[typography.body, styles.bulletText, { color: baseColor }]}>
                 {renderInlineBold(line.slice(2), baseColor, colors.textPrimary)}
               </Text>

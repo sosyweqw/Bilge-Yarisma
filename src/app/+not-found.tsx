@@ -11,14 +11,17 @@ export default function NotFoundScreen() {
   return (
     <ScreenShell edges={['top', 'bottom']}>
       <View style={styles.wrap}>
-        <Text style={[typography.display, { color: colors.textPrimary }]}>404</Text>
-        <Text style={[typography.body, { color: colors.textSecondary, marginTop: 8, textAlign: 'center' }]}>
-          Aradığınız ekran bulunamadı.
+        <Text style={[typography.mono, { color: colors.textTertiary, fontSize: 13 }]}>404</Text>
+        <Text style={[typography.h1, { color: colors.textPrimary, marginTop: 8 }]}>
+          Sayfa bulunamadı
+        </Text>
+        <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6, textAlign: 'center' }]}>
+          Aradığınız ekran mevcut değil.
         </Text>
         <Button
           title="Ana Sayfaya Dön"
           onPress={() => router.replace('/(tabs)')}
-          style={{ marginTop: 20 }}
+          style={{ marginTop: 22 }}
         />
       </View>
     </ScreenShell>

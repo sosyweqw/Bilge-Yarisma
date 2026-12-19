@@ -8,34 +8,51 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
 import { HeaderBar } from '@/components/ui/HeaderBar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { TextInputField } from '@/components/ui/TextInputField';
-import { DisclaimerBanner, SectionHeader, StatusIndicator } from '@/components/ui/Common';
+import {
+  DisclaimerBanner,
+  GroupedList,
+  HairlineDivider,
+  SectionHeader,
+  StatusIndicator,
+} from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useContractAnalysisMutation } from '@/hooks/useQueries';
+import { motion } from '@/theme/tokens';
 import { maskSensitiveTurkishData } from '@/utils/piiMasker';
 import { SAMPLE_CONTRACT_TEXT } from '@/utils/sampleData';
-import { triggerLightHaptic, triggerSelectionHaptic, triggerSuccessHaptic, triggerWarningHaptic } from '@/utils/haptics';
+import {
+  triggerLightHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from '@/utils/haptics';
 import { ContractAnalysisResult, RiskLevel } from '@/types';
 
 const RISK_META: Record<RiskLevel, { label: string; tone: 'danger' | 'warning' | 'success' | 'neutral' }> = {
-  yuksek: { label: 'Yüksek Risk', tone: 'danger' },
-  orta: { label: 'Orta Risk', tone: 'warning' },
-  dusuk: { label: 'Düşük Risk', tone: 'neutral' },
-  bilgi: { label: 'Bilgi Notu', tone: 'success' },
+  yuksek: { label: 'Yüksek risk', tone: 'danger' },
+  orta: { label: 'Orta risk', tone: 'warning' },
+  dusuk: { label: 'Düşük risk', tone: 'neutral' },
+  bilgi: { label: 'Bilgi', tone: 'success' },
 };
 
 export function ContractAnalysisScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
-  const mockMode = useAppStore((s) => s.mockMode);
+  const setPendingQuestion = useAppStore((s) => s.setPendingQuestion);
   const addContractAnalysis = useHistoryStore((s) => s.addContractAnalysis);
   const mutation = useContractAnalysisMutation();
 
@@ -49,6 +66,8 @@ export function ContractAnalysisScreen() {
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
 
   const piiResult = useMemo(() => maskSensitiveTurkishData(rawText), [rawText]);
+  const hasInput = sourceType === 'text' ? Boolean(rawText.trim()) : Boolean(selectedFileName);
+  const activeStep = result ? 3 : hasInput && consentAccepted ? 2 : 1;
 
   const handlePickPdf = async () => {
     setErrorMsg(null);
@@ -64,7 +83,7 @@ export function ContractAnalysisScreen() {
       setSelectedMimeType(asset.mimeType ?? 'application/pdf');
       triggerSuccessHaptic();
     } catch {
-      setErrorMsg('Belge seçici açılamadı.');
+      setErrorMsg('Dosya seçici açılamadı.');
     }
   };
 
@@ -74,7 +93,7 @@ export function ContractAnalysisScreen() {
       if (Platform.OS !== 'web') {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
-          setErrorMsg('Galeriden sözleşme görseli seçmek için izin verilmelidir.');
+          setErrorMsg('Fotoğraf seçmek için galeri izni gerekiyor.');
           return;
         }
       }
@@ -89,20 +108,20 @@ export function ContractAnalysisScreen() {
       setSelectedMimeType(asset.mimeType ?? 'image/jpeg');
       triggerSuccessHaptic();
     } catch {
-      setErrorMsg('Galeri erişimi sağlanamadı.');
+      setErrorMsg('Galeri açılamadı.');
     }
   };
 
   const handleOpenCamera = async () => {
     setErrorMsg(null);
     if (Platform.OS === 'web') {
-      setErrorMsg('Kamera ile tarama Android ve iOS cihazlarda desteklenir. Web önizlemesinde dosya veya metin yükleyebilirsiniz.');
+      setErrorMsg('Kamera çekimi telefon uygulamasında çalışır. Buradan PDF veya fotoğraf seçebilirsiniz.');
       return;
     }
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        setErrorMsg('Belge fotoğraflamak için kamera izni verilmelidir.');
+        setErrorMsg('Fotoğraf çekmek için kamera izni gerekiyor.');
         return;
       }
       const captured = await ImagePicker.launchCameraAsync({
@@ -125,21 +144,18 @@ export function ContractAnalysisScreen() {
     setSourceType('text');
     setSelectedFileName('Örnek Konut Kira Sözleşmesi');
     setRawText(SAMPLE_CONTRACT_TEXT);
+    setConsentAccepted(true);
     setErrorMsg(null);
   };
 
   const handleAnalyze = async () => {
     setErrorMsg(null);
+    if (!hasInput) {
+      setErrorMsg('Önce bir sözleşme yükleyin veya metin yapıştırın.');
+      return;
+    }
     if (!consentAccepted) {
-      setErrorMsg('Analiz öncesinde açık gizlilik ve veri işleme onayını işaretlemeniz gerekir.');
-      return;
-    }
-    if (sourceType === 'text' && !rawText.trim()) {
-      setErrorMsg('Lütfen sözleşme metnini yapıştırın veya örnek sözleşmeyi yükleyin.');
-      return;
-    }
-    if (sourceType !== 'text' && !selectedFileName) {
-      setErrorMsg('Lütfen bir PDF veya görsel belge seçin.');
+      setErrorMsg('Devam etmek için aşağıdaki gizlilik onayını işaretleyin.');
       return;
     }
 
@@ -163,15 +179,19 @@ export function ContractAnalysisScreen() {
       triggerSuccessHaptic();
     } catch (err) {
       triggerWarningHaptic();
-      setErrorMsg(err instanceof Error ? err.message : 'Sözleşme analizi tamamlanamadı.');
+      setErrorMsg(err instanceof Error ? err.message : 'Analiz tamamlanamadı.');
     }
   };
+
+  const highCount = result?.risks.filter((r) => r.riskLevel === 'yuksek').length ?? 0;
+  const medCount = result?.risks.filter((r) => r.riskLevel === 'orta').length ?? 0;
+  const otherCount = (result?.risks.length ?? 0) - highCount - medCount;
 
   return (
     <ScreenShell edges={['top']}>
       <HeaderBar
-        title="Sözleşme Analizi"
-        subtitle={mockMode ? 'Örnek Mod · Yerel ön kontrol' : 'FastAPI + BİLGE analiz'}
+        title="Sözleşme Kontrolü"
+        subtitle="Riskli maddeleri saniyeler içinde bulun"
         showBack
       />
       <KeyboardAvoidingView
@@ -179,21 +199,106 @@ export function ContractAnalysisScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 36 + Math.max(insets.bottom, 12) },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Upload Source Buttons */}
-          <SectionHeader title="Belge Kaynağı" />
-          <View style={styles.sourceGrid}>
+          {/* Clear 3-step visual flow */}
+          <View style={styles.stepStrip}>
+            {[
+              { n: 1, label: 'Belge ekle' },
+              { n: 2, label: 'Onayla' },
+              { n: 3, label: 'Riskleri gör' },
+            ].map((s, idx) => {
+              const done = activeStep > s.n || (s.n === 3 && Boolean(result));
+              const current = activeStep === s.n;
+              return (
+                <React.Fragment key={s.n}>
+                  {idx > 0 ? (
+                    <View
+                      style={[
+                        styles.stepLine,
+                        { backgroundColor: done ? colors.accent : colors.border },
+                      ]}
+                    />
+                  ) : null}
+                  <View style={styles.stepItem}>
+                    <View
+                      style={[
+                        styles.stepDot,
+                        {
+                          backgroundColor: done || current ? colors.accent : colors.surfaceElevated,
+                          borderColor: done || current ? colors.accent : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          typography.micro,
+                          { color: done || current ? colors.textInverse : colors.textTertiary, fontWeight: '700' },
+                        ]}
+                      >
+                        {s.n}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: current || done ? colors.textPrimary : colors.textTertiary },
+                      ]}
+                    >
+                      {s.label}
+                    </Text>
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </View>
+
+          {/* Try sample in 1 tap */}
+          {!hasInput && !result ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleLoadSample}
+              style={({ pressed }) => [
+                styles.sampleBanner,
+                {
+                  backgroundColor: pressed ? colors.surfacePressed : colors.accentSoft,
+                  borderColor: colors.accentBorder,
+                  borderRadius: radius.lg,
+                },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
+                  Elinizde sözleşme yok mu?
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                  Örnek bir sözleşme yükleyip kontrolü tek dokunuşla deneyin
+                </Text>
+              </View>
+              <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                Dene →
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <View style={styles.sourceStrip}>
             <Card
               onPress={handlePickPdf}
               tone={sourceType === 'pdf' && selectedFileName ? 'accent' : 'default'}
               style={styles.sourceBtn}
-              accessibilityLabel="PDF belge yükle"
+              accessibilityLabel="PDF yükle"
             >
-              <Feather name="file" size={18} color={colors.textPrimary} />
-              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 6 }]}>
+              <Feather
+                name="file"
+                size={19}
+                color={sourceType === 'pdf' && selectedFileName ? colors.accentInk : colors.textSecondary}
+              />
+              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 7 }]}>
                 PDF Seç
               </Text>
             </Card>
@@ -201,70 +306,77 @@ export function ContractAnalysisScreen() {
               onPress={handlePickGallery}
               tone={sourceType === 'image' && selectedFileName ? 'accent' : 'default'}
               style={styles.sourceBtn}
-              accessibilityLabel="Galeriden fotoğraf seç"
+              accessibilityLabel="Fotoğraf seç"
             >
-              <Feather name="image" size={18} color={colors.textPrimary} />
-              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 6 }]}>
-                Galeri
+              <Feather
+                name="image"
+                size={19}
+                color={sourceType === 'image' && selectedFileName ? colors.accentInk : colors.textSecondary}
+              />
+              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 7 }]}>
+                Fotoğraf
               </Text>
             </Card>
             <Card
               onPress={handleOpenCamera}
               style={styles.sourceBtn}
-              accessibilityLabel="Kamera ile tara"
+              accessibilityLabel="Kamera ile çek"
             >
-              <Feather name="camera" size={18} color={colors.textPrimary} />
-              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 6 }]}>
+              <Feather name="camera" size={19} color={colors.textSecondary} />
+              <Text style={[typography.captionMedium, { color: colors.textPrimary, marginTop: 7 }]}>
                 Kamera
               </Text>
             </Card>
           </View>
 
           {selectedFileName && sourceType !== 'text' ? (
-            <Card tone="elevated" style={{ marginTop: 12 }}>
-              <View style={styles.fileRow}>
-                <Feather
-                  name={sourceType === 'pdf' ? 'file-text' : 'image'}
-                  size={18}
-                  color={colors.accent}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
-                    {selectedFileName}
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                    {sourceType.toUpperCase()} · Analize hazır
-                  </Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Seçili dosyayı kaldır"
-                  onPress={() => {
-                    setSelectedFileName(null);
-                    setSourceType('text');
-                  }}
-                >
-                  <Feather name="x" size={18} color={colors.textSecondary} />
-                </Pressable>
-              </View>
-            </Card>
-          ) : null}
-
-          {/* Plain Text Input */}
-          <View style={{ marginTop: 20 }}>
-            <View style={styles.textHeader}>
-              <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                veya Sözleşme Metnini Yapıştırın
+            <View
+              style={[
+                styles.fileBanner,
+                { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft, borderRadius: radius.md },
+              ]}
+            >
+              <Feather
+                name={sourceType === 'pdf' ? 'file-text' : 'image'}
+                size={16}
+                color={colors.accentInk}
+              />
+              <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary, flex: 1 }]}>
+                {selectedFileName}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={handleLoadSample}
-                hitSlop={8}
+                accessibilityLabel="Dosyayı kaldır"
+                onPress={() => {
+                  setSelectedFileName(null);
+                  setSourceType('text');
+                }}
               >
-                <Text style={[typography.captionMedium, { color: colors.accent }]}>
-                  Örnek Yükle
-                </Text>
+                <Feather name="x" size={16} color={colors.textSecondary} />
               </Pressable>
+            </View>
+          ) : null}
+
+          <Card style={{ marginTop: 14 }}>
+            <View style={styles.textHeader}>
+              <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                Ya da metni buraya yapıştırın
+              </Text>
+              {rawText ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setRawText('');
+                    setSelectedFileName(null);
+                    setResult(null);
+                  }}
+                  hitSlop={8}
+                >
+                  <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                    Temizle
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
             <TextInputField
               value={rawText}
@@ -273,31 +385,28 @@ export function ContractAnalysisScreen() {
                 setSourceType('text');
                 if (!t.trim()) setSelectedFileName(null);
               }}
-              placeholder="Sözleşme maddelerini buraya yapıştırın…"
+              placeholder="Sözleşme maddelerini buraya yapıştırabilirsiniz..."
               multiline
-              style={{ minHeight: 150 }}
-              accessibilityLabel="Sözleşme metni alanı"
+              style={{ minHeight: 136 }}
+              accessibilityLabel="Sözleşme metni"
             />
-          </View>
+          </Card>
 
-          {/* PII Masking Preview */}
           {sourceType === 'text' && piiResult.summary.total > 0 ? (
-            <Card tone="elevated" style={{ marginTop: 12 }}>
+            <View
+              style={[
+                styles.piiBar,
+                { borderColor: colors.successBorder, backgroundColor: colors.successSoft, borderRadius: radius.md },
+              ]}
+            >
               <View style={styles.piiHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
-                    Otomatik kişisel veri maskeleme hazır
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
-                    {piiResult.summary.total} öğe gizlenecek (TC: {piiResult.summary.tcKimlik} · IBAN: {piiResult.summary.iban} · Tel: {piiResult.summary.phone} · E-posta: {piiResult.summary.email} · Adres: {piiResult.summary.address})
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => setShowMaskedPreview((v) => !v)}
-                  style={{ marginLeft: 8 }}
-                >
-                  <Text style={[typography.captionMedium, { color: colors.accent }]}>
-                    {showMaskedPreview ? 'Gizle' : 'Önizle'}
+                <Feather name="shield" size={15} color={colors.success} />
+                <Text style={[typography.caption, { color: colors.textPrimary, flex: 1 }]}>
+                  {piiResult.summary.total} kişisel bilgi otomatik gizlendi (TC, IBAN, telefon).
+                </Text>
+                <Pressable onPress={() => setShowMaskedPreview((v) => !v)} hitSlop={8}>
+                  <Text style={[typography.captionMedium, { color: colors.success }]}>
+                    {showMaskedPreview ? 'Gizle' : 'Gör'}
                   </Text>
                 </Pressable>
               </View>
@@ -305,16 +414,22 @@ export function ContractAnalysisScreen() {
                 <Text
                   style={[
                     typography.mono,
-                    { color: colors.textSecondary, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+                    {
+                      color: colors.textSecondary,
+                      marginTop: 10,
+                      paddingTop: 10,
+                      borderTopWidth: 1,
+                      borderTopColor: colors.successBorder,
+                      fontSize: 12,
+                    },
                   ]}
                 >
                   {piiResult.maskedText}
                 </Text>
               ) : null}
-            </Card>
+            </View>
           ) : null}
 
-          {/* Explicit Consent */}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: consentAccepted }}
@@ -323,10 +438,10 @@ export function ContractAnalysisScreen() {
               setConsentAccepted((v) => !v);
             }}
             style={[
-              styles.consentBox,
+              styles.consentRow,
               {
+                backgroundColor: consentAccepted ? colors.accentSoft : colors.surface,
                 borderColor: consentAccepted ? colors.accent : colors.border,
-                backgroundColor: colors.surface,
                 borderRadius: radius.md,
               },
             ]}
@@ -340,101 +455,109 @@ export function ContractAnalysisScreen() {
                 },
               ]}
             >
-              {consentAccepted ? <Feather name="check" size={14} color={colors.textInverse} /> : null}
+              {consentAccepted ? <Feather name="check" size={13} color={colors.textInverse} /> : null}
             </View>
-            <Text style={[typography.caption, { color: colors.textSecondary, flex: 1 }]}>
-              Sözleşmenin risk ön kontrolü amacıyla işlenmesini onaylıyorum. Metin analizinde
-              TC kimlik, IBAN, telefon, e-posta ve etiketli adres satırları gönderim öncesi
-              otomatik maskelenir.
+            <Text style={[typography.caption, { color: colors.textPrimary, flex: 1, lineHeight: 17.5 }]}>
+              Sözleşmenin kontrol edilmesini onaylıyorum. TC kimlik, IBAN ve telefon numaralarım
+              otomatik gizlenir.
             </Text>
           </Pressable>
 
           {errorMsg ? (
-            <Card tone="danger" style={{ marginTop: 12 }}>
-              <Text style={[typography.bodySm, { color: colors.danger }]}>{errorMsg}</Text>
-            </Card>
+            <Text style={[typography.captionMedium, { color: colors.danger, marginTop: 10 }]}>
+              {errorMsg}
+            </Text>
           ) : null}
 
           <Button
-            title={mutation.isPending ? 'Analiz ediliyor…' : 'Sözleşmeyi Analiz Et'}
+            title={mutation.isPending ? 'Kontrol ediliyor...' : 'Sözleşmeyi Kontrol Et'}
             onPress={() => void handleAnalyze()}
             loading={mutation.isPending}
             fullWidth
             style={{ marginTop: 14 }}
           />
 
-          {/* Analysis Output */}
           {result ? (
-            <View style={{ marginTop: 26, gap: 12 }}>
-              <SectionHeader title="Analiz Sonucu" />
-              <Card tone="elevated">
-                <View style={styles.resultTop}>
-                  <Text style={[typography.h3, { color: colors.textPrimary, flex: 1 }]}>
-                    {result.fileName}
-                  </Text>
-                  <StatusIndicator
-                    label={result.isMockData ? 'Örnek Mod' : 'Backend Analizi'}
-                    tone={result.isMockData ? 'warning' : 'success'}
-                  />
+            <Animated.View
+              entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
+              style={{ marginTop: 26 }}
+            >
+              <SectionHeader title="Kontrol Sonucu" />
+
+              {/* Quick Summary Count Strip */}
+              <View style={styles.summaryStrip}>
+                <View style={[styles.countBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder, borderRadius: radius.md }]}>
+                  <Text style={[typography.h2, { color: colors.danger }]}>{highCount}</Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Yüksek risk</Text>
                 </View>
-                <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 4 }]}>
-                  {result.extractedClauseCount} madde incelendi · {result.risks.length} potansiyel risk · {result.piiSummary.total} kişisel veri maskelendi
+                <View style={[styles.countBox, { backgroundColor: colors.warningSoft, borderColor: colors.warningBorder, borderRadius: radius.md }]}>
+                  <Text style={[typography.h2, { color: colors.warning }]}>{medCount}</Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Orta risk</Text>
+                </View>
+                <View style={[styles.countBox, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md }]}>
+                  <Text style={[typography.h2, { color: colors.textPrimary }]}>{otherCount}</Text>
+                  <Text style={[typography.caption, { color: colors.textSecondary }]}>Not / Bilgi</Text>
+                </View>
+              </View>
+
+              <Card style={{ marginTop: 12 }}>
+                <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
+                  {result.fileName}
                 </Text>
-                <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 10 }]}>
+                <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
                   {result.summary}
                 </Text>
               </Card>
 
-              {result.risks.map((risk) => {
-                const meta = RISK_META[risk.riskLevel];
-                return (
-                  <Card
-                    key={risk.id}
-                    tone={risk.riskLevel === 'yuksek' ? 'danger' : risk.riskLevel === 'orta' ? 'warning' : 'default'}
-                  >
-                    <View style={styles.resultTop}>
-                      <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                        {risk.clauseNumber}
-                      </Text>
-                      <StatusIndicator label={meta.label} tone={meta.tone} />
-                    </View>
-                    <Text style={[typography.h3, { color: colors.textPrimary, marginTop: 8 }]}>
-                      {risk.issueTitle}
-                    </Text>
-                    <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 4 }]}>
-                      {risk.clauseText}
-                    </Text>
-                    <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 8 }]}>
-                      {risk.explanation}
-                    </Text>
-                    <View style={[styles.riskMeta, { borderTopColor: colors.border }]}>
-                      <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
-                        Dayanak: {risk.legalBasis}
-                      </Text>
-                      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                        Öneri: {risk.recommendation}
-                      </Text>
-                    </View>
-                  </Card>
-                );
-              })}
-
-              {result.warnings.length > 0 ? (
-                <Card>
-                  <Text style={[typography.h3, { color: colors.textPrimary, marginBottom: 6 }]}>
-                    Önemli Uyarılar
-                  </Text>
-                  {result.warnings.map((w, i) => (
-                    <Text key={i} style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                      • {w}
-                    </Text>
-                  ))}
-                </Card>
+              {result.risks.length > 0 ? (
+                <GroupedList style={{ marginTop: 14 }}>
+                  {result.risks.map((risk, idx) => {
+                    const meta = RISK_META[risk.riskLevel];
+                    return (
+                      <React.Fragment key={risk.id}>
+                        {idx > 0 ? <HairlineDivider inset={14} /> : null}
+                        <View style={styles.riskItem}>
+                          <View style={styles.resultTop}>
+                            <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                              {risk.clauseNumber}
+                            </Text>
+                            <StatusIndicator label={meta.label} tone={meta.tone} />
+                          </View>
+                          <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 6 }]}>
+                            {risk.issueTitle}
+                          </Text>
+                          <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 5 }]}>
+                            {risk.explanation}
+                          </Text>
+                          <Text style={[typography.captionMedium, { color: colors.accentInk, marginTop: 8 }]}>
+                            Ne yapabilirsiniz: {risk.recommendation}
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => {
+                              triggerLightHaptic();
+                              setPendingQuestion(
+                                `Sözleşmemdeki "${risk.issueTitle}" maddesi hakkında ne yapmalıyım? (${risk.legalBasis})`
+                              );
+                              router.push('/(tabs)/assistant');
+                            }}
+                            style={styles.askClauseBtn}
+                          >
+                            <Feather name="message-square" size={13} color={colors.accentInk} />
+                            <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                              Bu maddeyi asistana sor
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </React.Fragment>
+                    );
+                  })}
+                </GroupedList>
               ) : null}
-            </View>
+            </Animated.View>
           ) : null}
 
-          <View style={{ marginTop: 22 }}>
+          <View style={{ marginTop: 24 }}>
             <DisclaimerBanner />
           </View>
         </ScrollView>
@@ -446,10 +569,42 @@ export function ContractAnalysisScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 32,
+    paddingTop: 16,
   },
-  sourceGrid: {
+  stepStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 18,
+    paddingHorizontal: 4,
+  },
+  stepItem: {
+    alignItems: 'center',
+    gap: 5,
+  },
+  stepDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    marginHorizontal: 6,
+    marginBottom: 18,
+  },
+  sampleBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    padding: 14,
+    gap: 12,
+    marginBottom: 14,
+  },
+  sourceStrip: {
     flexDirection: 'row',
     gap: 10,
   },
@@ -457,40 +612,61 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 16,
+    paddingVertical: 15,
   },
-  fileRow: {
+  fileBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginTop: 12,
   },
   textHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
+  },
+  piiBar: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    marginTop: 12,
   },
   piiHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
   },
-  consentBox: {
+  consentRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: 10,
     borderWidth: 1,
     padding: 13,
-    marginTop: 16,
+    marginTop: 14,
   },
   checkbox: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: 6,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
+    marginTop: 1,
+  },
+  summaryStrip: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  countBox: {
+    flex: 1,
+    borderWidth: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    gap: 2,
   },
   resultTop: {
     flexDirection: 'row',
@@ -498,9 +674,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  riskMeta: {
+  riskItem: {
+    padding: 15,
+  },
+  askClauseBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 30,
   },
 });

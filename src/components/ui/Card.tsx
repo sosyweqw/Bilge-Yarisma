@@ -1,6 +1,13 @@
 import React from 'react';
 import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
+import { motion } from '@/theme/tokens';
 import { triggerLightHaptic } from '@/utils/haptics';
 
 interface CardProps {
@@ -12,6 +19,8 @@ interface CardProps {
   tone?: 'default' | 'elevated' | 'accent' | 'warning' | 'danger';
 }
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 export function Card({
   children,
   style,
@@ -21,6 +30,11 @@ export function Card({
   tone = 'default',
 }: CardProps) {
   const { colors, radius, spacing } = useTheme();
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
 
   const backgroundColor =
     tone === 'elevated'
@@ -52,21 +66,34 @@ export function Card({
 
   if (onPress) {
     return (
-      <Pressable
+      <AnimatedPressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
+        onPressIn={() => {
+          scale.value = withTiming(0.986, {
+            duration: motion.pressMs,
+            easing: Easing.out(Easing.cubic),
+          });
+        }}
+        onPressOut={() => {
+          scale.value = withTiming(1, {
+            duration: motion.fastMs,
+            easing: Easing.out(Easing.cubic),
+          });
+        }}
         onPress={() => {
           triggerLightHaptic();
           onPress();
         }}
         style={({ pressed }) => [
           baseStyle,
+          animatedStyle,
           pressed && { backgroundColor: colors.surfacePressed },
           style,
         ]}
       >
         {children}
-      </Pressable>
+      </AnimatedPressable>
     );
   }
 

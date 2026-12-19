@@ -117,3 +117,11 @@ export interface BackendHealthStatus {
 }
 
 export type HistoryItemKind = 'all' | 'assistant' | 'contract' | 'calculator' | 'document';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+  isLocalAccount: boolean;
+}

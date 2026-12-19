@@ -13,10 +13,12 @@ import {
   RentCalculateRequestSchema,
 } from '@/services/api/schemas';
 import { useAppStore } from '@/stores/useAppStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 function getApiConfig() {
   const { apiBaseUrl, mockMode } = useAppStore.getState();
-  return { baseUrl: apiBaseUrl, mockMode };
+  const { token } = useAuthStore.getState();
+  return { baseUrl: apiBaseUrl, mockMode, token };
 }
 
 export function useHealthCheckMutation() {

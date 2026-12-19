@@ -8,26 +8,65 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
 import { HeaderBar } from '@/components/ui/HeaderBar';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { TextInputField } from '@/components/ui/TextInputField';
-import { DisclaimerBanner, SectionHeader, StatusIndicator } from '@/components/ui/Common';
+import { DisclaimerBanner, SectionHeader } from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useDocumentDraftMutation } from '@/hooks/useQueries';
+import { motion } from '@/theme/tokens';
 import { DOCUMENT_TEMPLATES } from '@/utils/petitionTemplates';
 import { copyTextToClipboard, exportDocumentAsPdf, sharePlainText } from '@/utils/exportDocument';
 import { createId } from '@/utils/formatters';
 import { triggerLightHaptic, triggerSelectionHaptic, triggerSuccessHaptic } from '@/utils/haptics';
 import { DocumentTemplateId } from '@/types';
 
+const SAMPLE_FIELDS: Record<DocumentTemplateId, Record<string, string>> = {
+  kira_artis_itiraz: {
+    tenantName: 'Ayşe Yılmaz',
+    landlordName: 'Mehmet Demir',
+    propertyAddress: 'Kadıköy / İstanbul',
+    contractDate: '01.07.2023',
+    currentRent: '20000',
+    requestedRent: '34000',
+    legalLimitPercent: '43,23',
+    legalMaxRent: '28646',
+  },
+  depozito_iade: {
+    tenantName: 'Ayşe Yılmaz',
+    landlordName: 'Mehmet Demir',
+    propertyAddress: 'Beşiktaş / İstanbul',
+    evacuationDate: '15.12.2026',
+    depositAmount: '40000',
+    ibanNote: 'TR00 0000 0000 0000 0000 0000 00',
+  },
+  tamirat_bildirim: {
+    tenantName: 'Ayşe Yılmaz',
+    landlordName: 'Mehmet Demir',
+    propertyAddress: 'Çankaya / Ankara',
+    issueDescription: 'Kombi ana kartı arızalandığı için evde ısınma ve sıcak su sağlanamıyor.',
+    deadlineDays: '7',
+  },
+  tespit_on_ihtar: {
+    senderName: 'Mehmet Demir',
+    recipientName: 'Ayşe Yılmaz',
+    propertyAddress: 'Bornova / İzmir',
+    contractDate: '01.09.2020',
+    currentRent: '16000',
+    proposedRent: '24000',
+  },
+};
+
 export function DocumentGeneratorScreen() {
+  const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
-  const mockMode = useAppStore((s) => s.mockMode);
   const pendingDraftPreset = useAppStore((s) => s.pendingDraftPreset);
   const setPendingDraftPreset = useAppStore((s) => s.setPendingDraftPreset);
   const addDocument = useHistoryStore((s) => s.addDocument);
@@ -60,6 +99,13 @@ export function DocumentGeneratorScreen() {
     setErrorMsg(null);
   };
 
+  const handleFillSample = () => {
+    triggerLightHaptic();
+    setFields(SAMPLE_FIELDS[selectedId]);
+    setErrorMsg(null);
+    setFeedbackMsg('Örnek bilgiler dolduruldu. İstediğiniz alanı düzenleyebilirsiniz.');
+  };
+
   const handleGenerate = async () => {
     setErrorMsg(null);
     setFeedbackMsg(null);
@@ -79,7 +125,7 @@ export function DocumentGeneratorScreen() {
         isMockData,
       });
       triggerSuccessHaptic();
-      setFeedbackMsg('Taslak oluşturuldu ve Geçmiş’e kaydedildi.');
+      setFeedbackMsg('Taslak hazırlandı ve Geçmiş bölümüne kaydedildi.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Taslak oluşturulamadı.');
     }
@@ -90,7 +136,7 @@ export function DocumentGeneratorScreen() {
     const ok = await copyTextToClipboard(draftText);
     if (ok) {
       triggerSuccessHaptic();
-      setFeedbackMsg('Taslak panoya kopyalandı.');
+      setFeedbackMsg('Metin kopyalandı. İstediğiniz yere yapıştırabilirsiniz.');
     }
   };
 
@@ -103,16 +149,16 @@ export function DocumentGeneratorScreen() {
   const handleExport = async () => {
     if (!draftText) return;
     const res = await exportDocumentAsPdf(activeTemplate.title, draftText);
-    if (res === 'downloaded') setFeedbackMsg('Taslak metin dosyası olarak indirildi.');
-    else if (res === 'shared' || res === 'printed') setFeedbackMsg('PDF dışa aktarma tamamlandı.');
-    else setErrorMsg('Dışa aktarma işlemi tamamlanamadı.');
+    if (res === 'downloaded') setFeedbackMsg('Dosya indirildi.');
+    else if (res === 'shared' || res === 'printed') setFeedbackMsg('PDF hazırlandı.');
+    else setErrorMsg('Dışa aktarma tamamlanamadı.');
   };
 
   return (
     <ScreenShell edges={['top']}>
       <HeaderBar
-        title="Dilekçe Taslağı"
-        subtitle="Düzenlenebilir taslak metin oluşturucu"
+        title="Hazır Yazı Oluştur"
+        subtitle="Birkaç bilgiyle mektubunuzu hazırlayın"
         showBack
       />
       <KeyboardAvoidingView
@@ -120,16 +166,15 @@ export function DocumentGeneratorScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: 36 + Math.max(insets.bottom, 12) },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <SectionHeader title="Belge Türü" />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.templateStrip}
-          >
+          <SectionHeader title="1. Hangi yazıyı hazırlamak istiyorsunuz?" />
+          <View style={styles.tplGrid}>
             {DOCUMENT_TEMPLATES.map((tpl) => {
               const active = tpl.id === selectedId;
               return (
@@ -137,10 +182,14 @@ export function DocumentGeneratorScreen() {
                   key={tpl.id}
                   accessibilityRole="button"
                   onPress={() => handleSelectTemplate(tpl.id)}
-                  style={[
-                    styles.tplBtn,
+                  style={({ pressed }) => [
+                    styles.tplCard,
                     {
-                      backgroundColor: active ? colors.accentSoft : colors.surface,
+                      backgroundColor: pressed
+                        ? colors.surfacePressed
+                        : active
+                        ? colors.accentSoft
+                        : colors.surface,
                       borderColor: active ? colors.accent : colors.border,
                       borderRadius: radius.md,
                     },
@@ -150,25 +199,35 @@ export function DocumentGeneratorScreen() {
                     numberOfLines={1}
                     style={[
                       typography.bodySmMedium,
-                      { color: active ? colors.textPrimary : colors.textSecondary },
+                      { color: active ? colors.accentInk : colors.textPrimary },
                     ]}
                   >
                     {tpl.shortTitle}
                   </Text>
+                  <Text
+                    numberOfLines={2}
+                    style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}
+                  >
+                    {tpl.description}
+                  </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
 
-          <Card style={{ marginTop: 14 }}>
-            <Text style={[typography.h3, { color: colors.textPrimary }]}>
-              {activeTemplate.title}
-            </Text>
-            <Text style={[typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>
-              {activeTemplate.legalBasis} · {activeTemplate.description}
-            </Text>
+          <View style={{ marginTop: 22 }}>
+            <View style={styles.step2Header}>
+              <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 15 }]}>
+                2. Bilgileri doldurun
+              </Text>
+              <Pressable accessibilityRole="button" onPress={handleFillSample} hitSlop={8}>
+                <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                  Örnek doldur
+                </Text>
+              </Pressable>
+            </View>
 
-            <View style={{ marginTop: 16, gap: 12 }}>
+            <Card style={{ gap: 12 }}>
               {activeTemplate.fields.map((field) => (
                 <TextInputField
                   key={field.key}
@@ -180,55 +239,86 @@ export function DocumentGeneratorScreen() {
                   multiline={field.multiline}
                 />
               ))}
-            </View>
-          </Card>
+              {Object.keys(fields).length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setFields({});
+                    setDraftText('');
+                    setFeedbackMsg(null);
+                  }}
+                  style={styles.clearLink}
+                >
+                  <Text style={[typography.caption, { color: colors.textTertiary }]}>
+                    Alanları temizle
+                  </Text>
+                </Pressable>
+              ) : null}
+            </Card>
+          </View>
 
           {errorMsg ? (
-            <Card tone="danger" style={{ marginTop: 12 }}>
-              <Text style={[typography.bodySm, { color: colors.danger }]}>{errorMsg}</Text>
-            </Card>
+            <Text style={[typography.captionMedium, { color: colors.danger, marginTop: 10 }]}>
+              {errorMsg}
+            </Text>
           ) : null}
 
           <Button
-            title={mutation.isPending ? 'Oluşturuluyor…' : 'Taslak Oluştur'}
+            title={mutation.isPending ? 'Hazırlanıyor...' : 'Taslağı Oluştur'}
             onPress={() => void handleGenerate()}
             loading={mutation.isPending}
             fullWidth
-            style={{ marginTop: 14 }}
+            style={{ marginTop: 16 }}
           />
 
           {draftText ? (
-            <View style={{ marginTop: 24, gap: 12 }}>
+            <Animated.View
+              entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
+              style={{ marginTop: 26, gap: 12 }}
+            >
               <View style={styles.previewHeader}>
-                <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                  Taslak Önizleme (Düzenlenebilir)
+                <Text style={[typography.h3, { color: colors.textPrimary, fontSize: 15 }]}>
+                  3. Hazır taslağınız
                 </Text>
-                <StatusIndicator
-                  label={mockMode ? 'TASLAK · Örnek Mod' : 'TASLAK'}
-                  tone="warning"
-                />
+                <Text style={[typography.captionMedium, { color: colors.warning }]}>
+                  Düzenlenebilir taslak
+                </Text>
               </View>
 
-              <TextInputField
-                value={draftText}
-                onChangeText={setDraftText}
-                multiline
-                style={{ minHeight: 260, fontSize: 13.5, lineHeight: 21 }}
-                accessibilityLabel="Oluşturulan taslak belge metni"
-              />
+              <Card>
+                <TextInputField
+                  value={draftText}
+                  onChangeText={setDraftText}
+                  multiline
+                  style={{ minHeight: 240, fontSize: 13.5, lineHeight: 21 }}
+                  accessibilityLabel="Düzenlenebilir taslak belge"
+                />
+              </Card>
 
               {feedbackMsg ? (
-                <Text style={[typography.captionMedium, { color: colors.success }]}>
-                  {feedbackMsg}
-                </Text>
+                <View
+                  style={[
+                    styles.toast,
+                    {
+                      backgroundColor: colors.successSoft,
+                      borderColor: colors.successBorder,
+                      borderRadius: radius.sm,
+                    },
+                  ]}
+                >
+                  <Feather name="check" size={14} color={colors.success} />
+                  <Text style={[typography.captionMedium, { color: colors.success, flex: 1 }]}>
+                    {feedbackMsg}
+                  </Text>
+                </View>
               ) : null}
 
               <View style={styles.actionGrid}>
                 <Button
                   title="Kopyala"
-                  variant="secondary"
+                  variant="primary"
                   size="sm"
-                  icon={<Feather name="copy" size={14} color={colors.textPrimary} />}
+                  icon={<Feather name="copy" size={13} color={colors.textInverse} />}
                   onPress={() => void handleCopy()}
                   style={{ flex: 1 }}
                 />
@@ -236,7 +326,7 @@ export function DocumentGeneratorScreen() {
                   title="Paylaş"
                   variant="secondary"
                   size="sm"
-                  icon={<Feather name="share-2" size={14} color={colors.textPrimary} />}
+                  icon={<Feather name="share-2" size={13} color={colors.textPrimary} />}
                   onPress={() => void handleShare()}
                   style={{ flex: 1 }}
                 />
@@ -244,16 +334,16 @@ export function DocumentGeneratorScreen() {
                   title={Platform.OS === 'web' ? 'İndir' : 'PDF'}
                   variant="outline"
                   size="sm"
-                  icon={<Feather name="download" size={14} color={colors.textPrimary} />}
+                  icon={<Feather name="download" size={13} color={colors.textPrimary} />}
                   onPress={() => void handleExport()}
                   style={{ flex: 1 }}
                 />
               </View>
-            </View>
+            </Animated.View>
           ) : null}
 
-          <View style={{ marginTop: 22 }}>
-            <DisclaimerBanner text="Oluşturulan tüm belgeler yalnızca taslak niteliğindedir. Göndermeden önce tutar, tarih, adres ve kimlik bilgilerini doğrulayınız; resmi ihtarname süreçleri için noter veya avukat desteği alınız." />
+          <View style={{ marginTop: 24 }}>
+            <DisclaimerBanner text="Hazırlanan metin bir taslaktır. Göndermeden önce ad, tarih ve tutar bilgilerini kontrol edin; resmi ihtar için noter veya avukata danışın." />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -264,24 +354,43 @@ export function DocumentGeneratorScreen() {
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
-    paddingTop: 18,
-    paddingBottom: 32,
+    paddingTop: 16,
   },
-  templateStrip: {
-    gap: 8,
-    paddingBottom: 4,
+  tplGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
   },
-  tplBtn: {
+  tplCard: {
+    width: '48.2%',
+    flexGrow: 1,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    minHeight: 40,
-    justifyContent: 'center',
+    padding: 13,
+  },
+  step2Header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingHorizontal: 2,
+  },
+  clearLink: {
+    alignSelf: 'flex-end',
+    paddingVertical: 4,
   },
   previewHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+  },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   actionGrid: {
     flexDirection: 'row',

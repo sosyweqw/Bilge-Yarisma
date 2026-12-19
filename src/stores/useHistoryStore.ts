@@ -28,6 +28,7 @@ interface HistoryState extends PersistedHistory {
   appendMessage: (conversationId: string, message: AssistantMessage, initialTitle?: string) => void;
   replaceLastAssistantError: (conversationId: string, errorText: string) => void;
   deleteConversation: (id: string) => void;
+  restoreConversation: (thread: ConversationThread) => void;
   addContractAnalysis: (analysis: ContractAnalysisResult) => void;
   deleteContractAnalysis: (id: string) => void;
   addCalculation: (result: RentCalculationResult) => void;
@@ -157,6 +158,21 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
       conversations: next,
       activeConversationId: s.activeConversationId === id ? null : s.activeConversationId,
     });
+    void saveHistory({
+      conversations: next,
+      contractAnalyses: s.contractAnalyses,
+      calculations: s.calculations,
+      documents: s.documents,
+    });
+  },
+
+  restoreConversation: (thread) => {
+    const s = get();
+    if (s.conversations.some((c) => c.id === thread.id)) return;
+    const next = [thread, ...s.conversations].sort((a, b) =>
+      b.updatedAt.localeCompare(a.updatedAt)
+    );
+    set({ conversations: next });
     void saveHistory({
       conversations: next,
       contractAnalyses: s.contractAnalyses,

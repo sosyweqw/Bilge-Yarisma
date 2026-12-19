@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,34 +10,43 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenShell } from '@/components/ui/ScreenShell';
 import { KiraBilgeLogo } from '@/components/ui/KiraBilgeLogo';
-import { Card } from '@/components/ui/Card';
-import { DisclaimerBanner, SectionHeader, StatusIndicator } from '@/components/ui/Common';
+import { RoleTransitionOverlay } from '@/components/ui/RoleTransitionOverlay';
+import {
+  DisclaimerBanner,
+  GroupedList,
+  HairlineDivider,
+  ListRow,
+  SectionHeader,
+} from '@/components/ui/Common';
 import { useTheme } from '@/hooks/useTheme';
 import { useAppStore } from '@/stores/useAppStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
 import { useHealthCheckMutation } from '@/hooks/useQueries';
-import { SUGGESTED_QUESTIONS } from '@/utils/sampleData';
+import { motion } from '@/theme/tokens';
+import { PREVIEW_DEFAULT_TUFE_RATE } from '@/utils/rentCalculator';
+import { ROLE_CONFIGS } from '@/utils/roleConfig';
+import { UserRole } from '@/types';
 import { formatCurrencyTRY, formatDateTimeTR } from '@/utils/formatters';
-import { triggerLightHaptic } from '@/utils/haptics';
-
-const ROLE_LABELS = {
-  kiraci: 'Kiracı görünümü',
-  ev_sahibi: 'Ev sahibi görünümü',
-  sozlesme_oncesi: 'Sözleşme hazırlığı',
-};
+import { triggerLightHaptic, triggerSelectionHaptic } from '@/utils/haptics';
 
 export function HomeScreen() {
   const router = useRouter();
-  const { colors, typography, radius } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { colors, typography, radius, sizes, isDark } = useTheme();
   const userRole = useAppStore((s) => s.userRole);
+  const setUserRole = useAppStore((s) => s.setUserRole);
   const userCity = useAppStore((s) => s.userCity);
-  const mockMode = useAppStore((s) => s.mockMode);
   const setPendingQuestion = useAppStore((s) => s.setPendingQuestion);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const user = useAuthStore((s) => s.user);
+  const roleConfig = ROLE_CONFIGS[userRole];
 
   const contractAnalyses = useHistoryStore((s) => s.contractAnalyses);
   const calculations = useHistoryStore((s) => s.calculations);
@@ -46,7 +55,33 @@ export function HomeScreen() {
 
   const healthMutation = useHealthCheckMutation();
   const [question, setQuestion] = useState('');
+  const [quickRentText, setQuickRentText] = useState('20000');
+  const [focused, setFocused] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [switchingRole, setSwitchingRole] = useState<UserRole | null>(null);
+
+  const handleQuickRoleCycle = () => {
+    const order: UserRole[] = ['kiraci', 'ev_sahibi', 'sozlesme_oncesi'];
+    const next = order[(order.indexOf(userRole) + 1) % order.length];
+    triggerSelectionHaptic();
+    setUserRole(next);
+    setSwitchingRole(next);
+  };
+
+  const greetingName = useMemo(() => {
+    if (!user?.email) return null;
+    const raw = user.email.split('@')[0] ?? '';
+    const cleaned = raw.replace(/[._-]/g, ' ').trim();
+    if (!cleaned) return null;
+    return cleaned.charAt(0).toLocaleUpperCase('tr-TR') + cleaned.slice(1);
+  }, [user?.email]);
+
+  const quickRentVal = useMemo(() => {
+    const cleaned = Number(quickRentText.replace(/\./g, '').replace(',', '.').replace(/[^0-9.]/g, ''));
+    return Number.isFinite(cleaned) && cleaned > 0 ? cleaned : 0;
+  }, [quickRentText]);
+
+  const quickMaxRent = Math.round(quickRentVal * (1 + PREVIEW_DEFAULT_TUFE_RATE / 100));
 
   const handleAsk = (text?: string) => {
     const clean = (text ?? question).trim();
@@ -62,7 +97,7 @@ export function HomeScreen() {
     try {
       await healthMutation.mutateAsync();
     } catch {
-      // Status displayed via store
+      // Reflected in store
     } finally {
       setRefreshing(false);
     }
@@ -71,37 +106,35 @@ export function HomeScreen() {
   const recentItems = [
     ...contractAnalyses.slice(0, 2).map((a) => ({
       id: a.id,
-      type: 'Sözleşme Analizi',
-      title: a.fileName,
-      meta: `${a.risks.length} riskli madde · ${formatDateTimeTR(a.createdAt)}`,
-      onPress: () => router.push('/contracts'),
       icon: 'file-text' as const,
+      title: a.fileName,
+      subtitle: `Sözleşme kontrolü · ${a.risks.length} riskli madde · ${formatDateTimeTR(a.createdAt)}`,
+      onPress: () => router.push('/contracts'),
     })),
     ...calculations.slice(0, 2).map((c) => ({
       id: c.id,
-      type: 'Artış Hesabı',
-      title: `${formatCurrencyTRY(c.currentRent)} → ${formatCurrencyTRY(c.maxLegalRent)}`,
-      meta: `%${c.appliedLimitPercent.toFixed(2).replace('.', ',')} sınır · ${formatDateTimeTR(c.createdAt)}`,
-      onPress: () => router.push('/calculator'),
       icon: 'percent' as const,
+      title: `${formatCurrencyTRY(c.currentRent)} → ${formatCurrencyTRY(c.maxLegalRent)}`,
+      subtitle: `Kira hesabı · %${c.appliedLimitPercent.toFixed(2).replace('.', ',')} · ${formatDateTimeTR(c.createdAt)}`,
+      onPress: () => router.push('/calculator'),
     })),
     ...documents.slice(0, 1).map((d) => ({
       id: d.id,
-      type: 'Taslak Belge',
-      title: d.title,
-      meta: formatDateTimeTR(d.createdAt),
-      onPress: () => router.push('/(tabs)/history'),
       icon: 'edit-3' as const,
+      title: d.title,
+      subtitle: `Yazı taslağı · ${formatDateTimeTR(d.createdAt)}`,
+      onPress: () => router.push('/documents/generator'),
     })),
     ...conversations.slice(0, 1).map((conv) => ({
       id: conv.id,
-      type: 'Asistan Sorusu',
-      title: conv.title,
-      meta: formatDateTimeTR(conv.updatedAt),
-      onPress: () => router.push('/(tabs)/assistant'),
       icon: 'message-square' as const,
+      title: conv.title,
+      subtitle: `Soru · ${formatDateTimeTR(conv.updatedAt)}`,
+      onPress: () => router.push('/(tabs)/assistant'),
     })),
   ].slice(0, 4);
+
+  const initials = user?.email ? user.email.slice(0, 1).toUpperCase() : null;
 
   return (
     <ScreenShell edges={['top']}>
@@ -110,52 +143,128 @@ export function HomeScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: sizes.tabBarBottomClearance + Math.max(insets.bottom, 0) },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor={colors.accent}
+              tintColor={colors.accentInk}
             />
           }
         >
-          {/* Header */}
+          {/* Friendly Top Bar */}
           <View style={styles.header}>
             <View style={styles.brandRow}>
-              <KiraBilgeLogo size={26} color={colors.textPrimary} accentColor={colors.accent} />
-              <Text style={[typography.h2, { color: colors.textPrimary, marginLeft: 10 }]}>
-                KiraBilge
+              <KiraBilgeLogo size={26} />
+              <Text
+                style={{
+                  color: colors.textPrimary,
+                  marginLeft: 9,
+                  fontSize: 19,
+                  lineHeight: 23,
+                  letterSpacing: -0.57,
+                }}
+              >
+                <Text style={{ fontWeight: '700' }}>Kira</Text>
+                <Text style={{ fontWeight: '400' }}>Bilge</Text>
               </Text>
             </View>
-            <StatusIndicator
-              label={mockMode ? 'Örnek Mod' : 'Backend Modu'}
-              tone={mockMode ? 'warning' : 'neutral'}
-            />
+            <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={isDark ? 'Açık temaya geç' : 'Koyu temaya geç'}
+                onPress={() => {
+                  triggerLightHaptic();
+                  setTheme(isDark ? 'light' : 'dark');
+                }}
+                style={({ pressed }) => [
+                  styles.iconCircle,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    borderRadius: radius.full,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <Feather name={isDark ? 'sun' : 'moon'} size={15} color={colors.textSecondary} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={user ? 'Hesabım' : 'Giriş yap'}
+                onPress={() => {
+                  triggerLightHaptic();
+                  if (user) router.push('/(tabs)/settings');
+                  else router.push({ pathname: '/auth', params: { mode: 'login' } });
+                }}
+                style={({ pressed }) => [
+                  styles.iconCircle,
+                  {
+                    backgroundColor: user ? colors.accentSoft : colors.surface,
+                    borderColor: user ? colors.accentBorder : colors.border,
+                    borderRadius: radius.full,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                {initials ? (
+                  <Text style={[typography.captionMedium, { color: colors.accentInk, fontSize: 13 }]}>
+                    {initials}
+                  </Text>
+                ) : (
+                  <Feather name="user" size={16} color={colors.textSecondary} />
+                )}
+              </Pressable>
+            </View>
           </View>
 
-          {/* Greeting */}
-          <Animated.View entering={FadeInDown.duration(220)} style={styles.hero}>
-            <Text style={[typography.caption, { color: colors.textTertiary }]}>
-              {ROLE_LABELS[userRole]} · {userCity}
-            </Text>
-            <Text style={[typography.display, { color: colors.textPrimary, marginTop: 6 }]}>
-              Kira hukuku sorunuzu sorun
+          {/* Warm Human Greeting + Quick Role Mode Switcher */}
+          <Animated.View
+            entering={FadeInDown.duration(motion.normalMs).easing(Easing.out(Easing.cubic))}
+            style={styles.hero}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Görünüm: ${roleConfig.modeBadge}. Değiştirmek için dokunun.`}
+              onPress={handleQuickRoleCycle}
+              style={({ pressed }) => [
+                styles.roleBadgeBtn,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentBorder,
+                  borderRadius: radius.full,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+            >
+              <Feather name={roleConfig.optionIcon} size={12} color={colors.accentInk} />
+              <Text style={[typography.micro, { color: colors.accentInk, fontWeight: '600' }]}>
+                {roleConfig.modeBadge} · {userCity}
+              </Text>
+              <Feather name="refresh-cw" size={11} color={colors.accentInk} />
+            </Pressable>
+
+            <Text style={[typography.display, { color: colors.textPrimary, marginTop: 10 }]}>
+              {greetingName ? `Merhaba ${greetingName}` : roleConfig.homeGreetingFallback}
             </Text>
             <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
-              6098 sayılı Türk Borçlar Kanunu çerçevesinde artış, depozito, tahliye ve sözleşme
-              maddeleri hakkında bilgilendirme alın.
+              {roleConfig.homeSubtitle}
             </Text>
           </Animated.View>
 
-          {/* Main AI Input */}
-          <View
+          {/* Frictionless Question Composer */}
+          <Animated.View
+            entering={FadeInDown.delay(35).duration(motion.slowMs).easing(Easing.out(Easing.cubic))}
             style={[
-              styles.askBox,
+              styles.composer,
               {
                 backgroundColor: colors.surface,
-                borderColor: colors.borderStrong,
+                borderColor: focused ? colors.accentInk : colors.border,
                 borderRadius: radius.lg,
               },
             ]}
@@ -163,192 +272,233 @@ export function HomeScreen() {
             <TextInput
               value={question}
               onChangeText={setQuestion}
-              placeholder="Örn. Ev sahibi kirayı %60 artırmak istiyor, yasal mı?"
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={roleConfig.composerPlaceholder}
               placeholderTextColor={colors.textTertiary}
               multiline
               maxLength={800}
-              style={[styles.askInput, { color: colors.textPrimary }]}
-              accessibilityLabel="Kira hukuku sorusu girin"
-              onSubmitEditing={() => handleAsk()}
+              style={[styles.input, { color: colors.textPrimary }]}
+              accessibilityLabel="Sorunuzu yazın"
+              onKeyPress={(e) => {
+                if (Platform.OS === 'web') {
+                  const ne = e.nativeEvent as { key?: string; shiftKey?: boolean };
+                  if (ne.key === 'Enter' && !ne.shiftKey && question.trim()) {
+                    e.preventDefault();
+                    handleAsk();
+                  }
+                }
+              }}
             />
-            <View style={styles.askFooter}>
+            <View style={[styles.composerFooter, { borderTopColor: colors.borderSubtle }]}>
               <Text style={[typography.caption, { color: colors.textTertiary }]}>
-                {mockMode ? 'Örnek mod yanıtı' : 'BİLGE · RAG destekli'}
+                Yanıtlar Türk Borçlar Kanunu’na göredir
               </Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Soruyu gönder"
                 onPress={() => handleAsk()}
                 disabled={!question.trim()}
-                style={[
+                style={({ pressed }) => [
                   styles.sendBtn,
                   {
                     backgroundColor: question.trim() ? colors.accent : colors.surfaceElevated,
-                    borderRadius: radius.md,
+                    borderRadius: radius.sm,
+                    opacity: pressed ? 0.85 : 1,
                   },
                 ]}
               >
                 <Text
                   style={[
-                    typography.bodySmMedium,
+                    typography.captionMedium,
                     { color: question.trim() ? colors.textInverse : colors.textTertiary },
                   ]}
                 >
                   Sor
                 </Text>
                 <Feather
-                  name="arrow-up"
-                  size={15}
+                  name="arrow-right"
+                  size={14}
                   color={question.trim() ? colors.textInverse : colors.textTertiary}
                   style={{ marginLeft: 4 }}
                 />
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
 
-          {/* Quick Tools Grid */}
-          <View style={styles.section}>
-            <SectionHeader title="Araçlar" />
-            <View style={styles.toolsGrid}>
-              <Card
-                onPress={() => router.push('/contracts')}
-                style={styles.toolCard}
-                accessibilityLabel="Sözleşme Analizi aracını aç"
+          {/* 1-Tap Role-Specific Question Shortcuts */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipStrip}
+          >
+            {roleConfig.topicChips.map((chip) => (
+              <Pressable
+                key={chip.label}
+                accessibilityRole="button"
+                onPress={() => handleAsk(chip.question)}
+                style={({ pressed }) => [
+                  styles.topicChip,
+                  {
+                    backgroundColor: pressed ? colors.surfacePressed : colors.surface,
+                    borderColor: colors.border,
+                    borderRadius: radius.full,
+                  },
+                ]}
               >
-                <View style={[styles.toolIcon, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-                  <Feather name="file-text" size={18} color={colors.textPrimary} />
-                </View>
-                <Text style={[typography.h3, { color: colors.textPrimary, marginTop: 12 }]}>
-                  Sözleşme Analizi
+                <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
+                  {chip.label}
                 </Text>
-                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                  Riskli madde taraması · PII maskeleme
-                </Text>
-              </Card>
+              </Pressable>
+            ))}
+          </ScrollView>
 
-              <Card
-                onPress={() => router.push('/calculator')}
-                style={styles.toolCard}
-                accessibilityLabel="Kira Artışı Hesaplayıcı aracını aç"
+          {/* Instant Mini Rent Check Widget */}
+          <Animated.View
+            entering={FadeInDown.delay(70).duration(motion.slowMs).easing(Easing.out(Easing.cubic))}
+            style={[
+              styles.quickCalcCard,
+              {
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+                borderRadius: radius.lg,
+              },
+            ]}
+          >
+            <View style={styles.quickCalcTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.h3, { color: colors.textPrimary }]}>
+                  {roleConfig.quickCalcTitle}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                  {roleConfig.quickCalcSubtitle}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  triggerLightHaptic();
+                  router.push('/calculator');
+                }}
+                hitSlop={8}
               >
-                <View style={[styles.toolIcon, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
-                  <Feather name="percent" size={18} color={colors.accent} />
-                </View>
-                <Text style={[typography.h3, { color: colors.textPrimary, marginTop: 12 }]}>
-                  Artış Hesaplayıcı
+                <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                  Detaylı aç
                 </Text>
-                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
-                  TBK m. 344 · deterministik hesap
-                </Text>
-              </Card>
+              </Pressable>
             </View>
 
-            <Card
-              onPress={() => router.push('/documents/generator')}
-              style={{ marginTop: 10 }}
-              accessibilityLabel="Dilekçe ve İhtarname Taslağı oluşturucuyu aç"
-            >
-              <View style={styles.wideToolRow}>
-                <View style={[styles.toolIcon, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-                  <Feather name="edit-3" size={18} color={colors.textPrimary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[typography.h3, { color: colors.textPrimary }]}>
-                    Dilekçe ve İhtarname Taslağı
-                  </Text>
-                  <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
-                    Depozito iadesi, kira artışına itiraz ve tamirat bildirimi şablonları
-                  </Text>
-                </View>
-                <Feather name="chevron-right" size={18} color={colors.textTertiary} />
+            <View style={styles.quickCalcRow}>
+              <View
+                style={[
+                  styles.quickInputWrap,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <TextInput
+                  value={quickRentText}
+                  onChangeText={setQuickRentText}
+                  keyboardType="numeric"
+                  placeholder="20000"
+                  placeholderTextColor={colors.textTertiary}
+                  accessibilityLabel="Mevcut aylık kira"
+                  style={[styles.quickInput, { color: colors.textPrimary }]}
+                />
+                <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>₺</Text>
               </View>
-            </Card>
-          </View>
-
-          {/* Suggested Questions */}
-          <View style={styles.section}>
-            <SectionHeader title="Örnek Sorular" />
-            <Card padded={false}>
-              {SUGGESTED_QUESTIONS.map((q, index) => (
-                <Pressable
-                  key={q}
-                  accessibilityRole="button"
-                  accessibilityLabel={q}
-                  onPress={() => handleAsk(q)}
-                  style={({ pressed }) => [
-                    styles.questionRow,
-                    {
-                      borderTopWidth: index === 0 ? 0 : 1,
-                      borderTopColor: colors.border,
-                      backgroundColor: pressed ? colors.surfacePressed : 'transparent',
-                    },
-                  ]}
+              <Feather name="arrow-right" size={16} color={colors.accentInk} />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  triggerLightHaptic();
+                  router.push('/calculator');
+                }}
+                style={[
+                  styles.quickResultBox,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.accentBorder,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                  {roleConfig.quickCalcResultLabel}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[typography.mono, { color: colors.accentInk, fontSize: 15, marginTop: 1 }]}
                 >
-                  <Text style={[typography.bodySmMedium, { color: colors.textPrimary, flex: 1 }]}>
-                    {q}
-                  </Text>
-                  <Feather
-                    name="arrow-up-right"
-                    size={16}
-                    color={colors.textTertiary}
-                    style={{ marginLeft: 12 }}
+                  {quickRentVal > 0 ? formatCurrencyTRY(quickMaxRent) : '—'}
+                </Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+
+          {/* Role-Prioritized Tools List */}
+          <View style={styles.section}>
+            <SectionHeader title="Öne çıkan araçlarınız" />
+            <GroupedList>
+              {roleConfig.toolsOrder.map((tool, idx) => (
+                <React.Fragment key={tool.id}>
+                  {idx > 0 ? <HairlineDivider inset={62} /> : null}
+                  <ListRow
+                    icon={tool.icon}
+                    iconTone={idx === 0 ? 'accent' : 'default'}
+                    title={tool.title}
+                    subtitle={tool.subtitle}
+                    onPress={() => {
+                      triggerLightHaptic();
+                      router.push(tool.route);
+                    }}
                   />
-                </Pressable>
+                </React.Fragment>
               ))}
-            </Card>
+            </GroupedList>
           </View>
 
-          {/* Recent Analyses */}
+          {/* Recent Activity */}
           {recentItems.length > 0 ? (
             <View style={styles.section}>
               <SectionHeader
-                title="Son İşlemler"
-                actionLabel="Tümü"
+                title="Son işlemleriniz"
+                actionLabel="Tümünü gör"
                 onActionPress={() => router.push('/(tabs)/history')}
               />
-              <Card padded={false}>
+              <GroupedList>
                 {recentItems.map((item, idx) => (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    onPress={item.onPress}
-                    style={({ pressed }) => [
-                      styles.recentRow,
-                      {
-                        borderTopWidth: idx === 0 ? 0 : 1,
-                        borderTopColor: colors.border,
-                        backgroundColor: pressed ? colors.surfacePressed : 'transparent',
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.recentIcon,
-                        { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
-                      ]}
-                    >
-                      <Feather name={item.icon} size={15} color={colors.textSecondary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
-                        {item.title}
-                      </Text>
-                      <Text numberOfLines={1} style={[typography.caption, { color: colors.textTertiary, marginTop: 2 }]}>
-                        {item.type} · {item.meta}
-                      </Text>
-                    </View>
-                    <Feather name="chevron-right" size={16} color={colors.textTertiary} />
-                  </Pressable>
+                  <React.Fragment key={item.id}>
+                    {idx > 0 ? <HairlineDivider inset={62} /> : null}
+                    <ListRow
+                      icon={item.icon}
+                      title={item.title}
+                      subtitle={item.subtitle}
+                      onPress={() => {
+                        triggerLightHaptic();
+                        item.onPress();
+                      }}
+                    />
+                  </React.Fragment>
                 ))}
-              </Card>
+              </GroupedList>
             </View>
           ) : null}
 
-          <View style={{ marginTop: 24 }}>
+          <View style={{ marginTop: 26 }}>
             <DisclaimerBanner />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <RoleTransitionOverlay
+        visible={switchingRole !== null}
+        role={switchingRole ?? userRole}
+        durationMs={1900}
+        onComplete={() => setSwitchingRole(null)}
+      />
     </ScreenShell>
   );
 }
@@ -357,90 +507,119 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 18,
     paddingTop: 14,
-    paddingBottom: 28,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 22,
+    marginBottom: 20,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  hero: {
-    marginBottom: 18,
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  askBox: {
+  iconCircle: {
+    width: 38,
+    height: 38,
     borderWidth: 1,
-    padding: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  askInput: {
-    minHeight: 72,
+  hero: {
+    marginBottom: 16,
+  },
+  roleBadgeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  composer: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingTop: 13,
+    paddingBottom: 11,
+  },
+  input: {
+    minHeight: 58,
     fontSize: 15,
     lineHeight: 22,
     textAlignVertical: 'top',
   },
-  askFooter: {
+  composerFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 8,
     paddingTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(161,161,170,0.18)',
+    borderTopWidth: 1,
+    gap: 8,
   },
   sendBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 15,
+    minHeight: 36,
+  },
+  chipStrip: {
+    gap: 8,
+    marginTop: 12,
+    paddingRight: 8,
+  },
+  topicChip: {
+    borderWidth: 1,
     paddingHorizontal: 14,
-    minHeight: 38,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  section: {
-    marginTop: 26,
+  quickCalcCard: {
+    marginTop: 22,
+    borderWidth: 1,
+    padding: 15,
+    gap: 13,
   },
-  toolsGrid: {
+  quickCalcTop: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: 10,
   },
-  toolCard: {
+  quickCalcRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  quickInputWrap: {
     flex: 1,
-  },
-  toolIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 48,
+  },
+  quickInput: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  quickResultBox: {
+    flex: 1.15,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    height: 48,
     justifyContent: 'center',
   },
-  wideToolRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  questionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    minHeight: 50,
-  },
-  recentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 56,
-  },
-  recentIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  section: {
+    marginTop: 24,
   },
 });

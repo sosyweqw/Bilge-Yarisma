@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -7,7 +7,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAppStore } from '@/stores/useAppStore';
 import { useHistoryStore } from '@/stores/useHistoryStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useTheme } from '@/hooks/useTheme';
+import { motion } from '@/theme/tokens';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,25 +32,37 @@ function RootNavigator() {
   const historyHydrated = useHistoryStore((s) => s.hydrated);
   const hydrateHistory = useHistoryStore((s) => s.hydrate);
 
+  const authHydrated = useAuthStore((s) => s.hydrated);
+  const hydrateAuth = useAuthStore((s) => s.hydrate);
+
   useEffect(() => {
     void hydrateApp();
     void hydrateHistory();
-  }, [hydrateApp, hydrateHistory]);
+    void hydrateAuth();
+  }, [hydrateApp, hydrateHistory, hydrateAuth]);
 
   useEffect(() => {
-    if (!appHydrated || !historyHydrated) return;
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+      document.body.style.backgroundColor = colors.outerBg;
+      document.documentElement.style.backgroundColor = colors.outerBg;
+    }
+  }, [isDark, colors.outerBg]);
+
+  useEffect(() => {
+    if (!appHydrated || !historyHydrated || !authHydrated) return;
     const inOnboarding = segments[0] === 'onboarding';
     if (!onboardingCompleted && !inOnboarding) {
       router.replace('/onboarding');
     } else if (onboardingCompleted && inOnboarding) {
       router.replace('/(tabs)');
     }
-  }, [appHydrated, historyHydrated, onboardingCompleted, segments, router]);
+  }, [appHydrated, historyHydrated, authHydrated, onboardingCompleted, segments, router]);
 
-  if (!appHydrated || !historyHydrated) {
+  if (!appHydrated || !historyHydrated || !authHydrated) {
     return (
       <View style={[styles.splash, { backgroundColor: colors.bg }]}>
-        <ActivityIndicator size="small" color={colors.accent} />
+        <ActivityIndicator size="small" color={colors.accentInk} />
       </View>
     );
   }
@@ -61,10 +75,12 @@ function RootNavigator() {
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
           animation: 'slide_from_right',
+          animationDuration: motion.normalMs,
         }}
       >
-        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade', animationDuration: motion.slowMs }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: motion.normalMs }} />
+        <Stack.Screen name="auth" />
         <Stack.Screen name="contracts/index" />
         <Stack.Screen name="calculator/index" />
         <Stack.Screen name="documents/generator" />

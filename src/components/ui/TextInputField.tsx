@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleProp,
   StyleSheet,
@@ -26,14 +26,17 @@ export function TextInputField({
   rightAdornment,
   multiline,
   style,
+  onFocus,
+  onBlur,
   ...rest
 }: TextInputFieldProps) {
   const { colors, radius, sizes, typography } = useTheme();
+  const [focused, setFocused] = useState(false);
 
   return (
     <View style={[styles.wrapper, containerStyle]}>
       {label ? (
-        <Text style={[typography.bodySmMedium, { color: colors.textSecondary, marginBottom: 6 }]}>
+        <Text style={[typography.captionMedium, { color: colors.textSecondary, marginBottom: 6 }]}>
           {label}
         </Text>
       ) : null}
@@ -42,7 +45,11 @@ export function TextInputField({
           styles.inputBox,
           {
             backgroundColor: colors.surfaceElevated,
-            borderColor: errorText ? colors.danger : colors.border,
+            borderColor: errorText
+              ? colors.danger
+              : focused
+              ? colors.accentInk
+              : colors.border,
             borderRadius: radius.md,
             minHeight: multiline ? 112 : sizes.inputHeight,
             alignItems: multiline ? 'flex-start' : 'center',
@@ -53,6 +60,14 @@ export function TextInputField({
           placeholderTextColor={colors.textTertiary}
           multiline={multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           style={[
             styles.input,
             {
@@ -90,8 +105,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14.5,
+    lineHeight: 20.5,
   },
   adornment: {
     marginLeft: 8,

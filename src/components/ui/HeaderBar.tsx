@@ -21,7 +21,7 @@ export function HeaderBar({
   rightAction,
 }: HeaderBarProps) {
   const router = useRouter();
-  const { colors, sizes, typography } = useTheme();
+  const { colors, sizes, typography, radius } = useTheme();
 
   return (
     <View
@@ -30,7 +30,7 @@ export function HeaderBar({
         {
           minHeight: sizes.headerHeight,
           backgroundColor: colors.headerBg,
-          borderBottomColor: colors.border,
+          borderBottomColor: colors.borderSubtle,
         },
       ]}
     >
@@ -42,11 +42,19 @@ export function HeaderBar({
             onPress={() => {
               triggerLightHaptic();
               if (onBack) onBack();
-              else router.back();
+              else if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)');
             }}
-            style={styles.backBtn}
+            style={({ pressed }) => [
+              styles.backBtn,
+              {
+                backgroundColor: pressed ? colors.surfacePressed : colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.sm,
+              },
+            ]}
           >
-            <Feather name="arrow-left" size={20} color={colors.textPrimary} />
+            <Feather name="chevron-left" size={19} color={colors.textPrimary} />
           </Pressable>
         ) : null}
         <View style={styles.titleWrap}>
@@ -70,7 +78,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
@@ -81,10 +89,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   backBtn: {
-    width: 40,
-    height: 40,
-    marginLeft: -8,
-    marginRight: 4,
+    width: 36,
+    height: 36,
+    borderWidth: 1,
+    marginRight: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
