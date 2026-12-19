@@ -183,7 +183,7 @@ KiraBilge'nin hedefi avukatların yerini almak değil, insanların hakları hakk
 
 KiraBilge, farklı alanlarda görev alan bir ekip tarafından geliştirilmektedir.
 
-| Ekip Üyesi | Görev |
+| 0 | Ekip Üyesi | Görev |
 |---|---|
 | 1 | Hulusi Eymen Çınar | Geliştirici / Kodlama |
 | 2 | Talha Avcu | Kalite Testi / İkinci Geliştirici |
