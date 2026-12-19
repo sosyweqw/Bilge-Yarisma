@@ -185,10 +185,13 @@ KiraBilge, farklı alanlarda görev alan bir ekip tarafından geliştirilmektedi
 
 | Ekip Üyesi | Görev |
 |---|---|
-| Hulusi Eymen Çınar | Geliştirici / Kodlama |
-| Talha Avcu | Kalite Testi / İkinci Geliştirici |
-| Yakup Emir Şahin | Reklam / Görsel Tasarım|
-| Cemal Ege Sarı | Tasarım / Görsel Tasarım |
+| 1 | Hulusi Eymen Çınar | Geliştirici / Kodlama |
+| 2 | Talha Avcu | Kalite Testi / İkinci Geliştirici |
+| 3 | Emir Alp Sarı | Geliştirici/ Kodlama |
+| 4 | Cemal Ege Sarı | Tasarım / Görsel Tasarım |
+| 5 | Yakup Emir Şahin | Reklam / Görsel Tasarım |
+| 6 | Mustafa Kılıç | Reklam / Görsel Tasarım |
+| 7 | Ahmet Alkım Yancar | Reklam / Görsel Tasarım |
 
 ---
 
