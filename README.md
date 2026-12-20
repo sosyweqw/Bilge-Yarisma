@@ -476,6 +476,7 @@ KiraBilge, farklı sorumluluk alanlarında çalışan dört kişilik bir gelişt
 |---|---|
 | Hulusi Eymen Çınar | Geliştirici / Kodlama |
 | Talha Avcu | Kalite Testi / İkinci Geliştirici |
+| Yakup Emir Şahin | Reklam / Üçüncü Geliştirici |
 | Emir Alp Sarı | Geliştirici / Kodlama |
 | Cemal Ege Sarı | Tasarım / Görsel |
 
