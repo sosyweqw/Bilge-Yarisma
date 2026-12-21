@@ -7,19 +7,30 @@
     "icon": "./src/assets/logo.png",
     "scheme": "kirabilge",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#09090B",
+    "backgroundColor": "#080808",
+    "splash": {
+      "image": "./src/assets/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#080808"
+    },
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "tr.hakbil.app",
+      "bundleIdentifier": "tr.kirabilge.app",
+      "buildNumber": "1",
       "infoPlist": {
         "NSCameraUsageDescription": "Sözleşme sayfalarını taramak ve incelemek için kamera erişimi gereklidir.",
         "NSPhotoLibraryUsageDescription": "Galerinizdeki sözleşme görsellerini incelemek amacıyla fotoğraf erişimi gereklidir."
       }
     },
     "android": {
-      "package": "tr.hakbil.app",
-      "backgroundColor": "#09090B",
+      "package": "tr.kirabilge.app",
+      "versionCode": 1,
+      "backgroundColor": "#080808",
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/logo.png",
+        "backgroundColor": "#080808"
+      },
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES"

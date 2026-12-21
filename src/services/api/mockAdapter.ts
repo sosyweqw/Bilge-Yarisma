@@ -30,7 +30,7 @@ export async function mockHealthCheck(): Promise<HealthCheckResponse> {
     status: 'ok',
     service: 'KiraBilge Geliştirme Örnek Modu',
     version: 'mock-2.0',
-    model: 'Yerel örnek yanıt katmanı (canlı BİLGE-9B bağlantısı değildir)',
+    model: 'Yerel çevrimdışı örnek katmanı (canlı Groq + RAG bağlantısı değildir)',
     timestamp: new Date().toISOString(),
   };
 }
@@ -355,13 +355,13 @@ export async function mockChatRequest(payload: ChatRequestSchema): Promise<ChatR
   } else {
     confidence = 'dusuk';
     confidenceReason =
-      'Örnek Modda bu soru için doğrulanmış ayrıntılı şablon bulunamadı. Kesin madde doğrulaması için canlı BİLGE-9B + RAG bağlantısı gerekir.';
+      'Örnek Modda bu soru için doğrulanmış ayrıntılı şablon bulunamadı. Kesin madde doğrulaması için canlı Groq Llama 3.3 70B + RAG bağlantısı gerekir.';
     const areaLine = domainMeta
       ? `Seçili hukuk alanı: **${domainMeta.name}**. `
       : '';
     const lawLine = domainMeta?.laws?.[0]
       ? `İlgili temel mevzuat başlığı: **${domainMeta.laws[0].code} (${domainMeta.laws[0].title})**.`
-      : 'Sorunuza en uygun mevzuatı doğrulamak için hukuk alanı seçebilir veya canlı **BİLGE-9B** sunucusuna bağlanabilirsiniz.';
+      : 'Sorunuza en uygun mevzuatı doğrulamak için hukuk alanı seçebilir veya **Örnek Mod**’u kapatıp canlı **Groq + RAG** sunucusunu kullanabilirsiniz.';
 
     answer = [
       '### Kısa cevap',
@@ -372,7 +372,7 @@ export async function mockChatRequest(payload: ChatRequestSchema): Promise<ChatR
       '',
       '### İzlenebilecek yollar',
       '- Güncel mevzuat metinlerini doğrudan **mevzuat.gov.tr** ve **Resmî Gazete** üzerinden kontrol edin.',
-      '- **Ayarlar** ekranından canlı FastAPI / **BİLGE-9B** adresini bağlayarak tam kaynaklı analiz alabilirsiniz.',
+      '- **Ayarlar** ekranından **Örnek Mod**’u kapatarak canlı **Groq Llama 3.3 70B + RAG** analizini açabilirsiniz.',
       '- Somut ve süreye bağlı uyuşmazlıklarda bir avukata veya baro adli yardım bürosuna başvurun.',
     ].join('\n');
 
@@ -425,7 +425,7 @@ export async function mockAnalyzeContract(
       fileName: payload.file_name ?? 'Yüklenen Belge',
       sourceType: payload.source_type,
       summary:
-        'Örnek modda PDF ve görsel belgeler üzerinde gerçek OCR / BİLGE-9B analizi yapılmaz. Canlı analiz için FastAPI backend bağlantısını yapılandırınız veya metin sekmesini kullanınız.',
+        'Örnek modda PDF ve görsel belgeler üzerinde gerçek OCR / LLM analizi yapılmaz. Canlı analiz için backend bağlantısını yapılandırınız veya metin sekmesini kullanınız.',
       extractedClauseCount: 0,
       risks: [],
       warnings: [

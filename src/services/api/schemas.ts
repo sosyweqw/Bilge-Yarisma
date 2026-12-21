@@ -9,15 +9,26 @@ import {
 } from '@/types';
 
 /**
- * Expected Python FastAPI backend request & response schemas.
- * Mirrors docs/BACKEND_API.md so the mobile app stays strictly decoupled from BİLGE/RAG internals.
+ * Backend API request & response schemas for KiraBilge 2.0 (Groq + Hybrid RAG + Research Lab).
+ * API keys are strictly server-side and never included in client schemas.
  */
 
 export interface HealthCheckResponse {
   status: 'ok' | 'degraded';
   service: string;
   version: string;
+  provider?: string;
   model?: string;
+  groqConfigured?: boolean;
+  legislation?: {
+    version: string;
+    activeDocs: number;
+    historicalDocs: number;
+  };
+  benchmark?: {
+    version: string;
+    totalQuestions: number;
+  };
   timestamp: string;
 }
 
@@ -41,7 +52,13 @@ export interface ChatResponseSchema {
   confidence: 'yuksek' | 'orta' | 'dusuk';
   confidence_reason: string;
   is_out_of_scope: boolean;
+  abstained?: boolean;
   citations: LegalCitation[];
+  evidence_chain?: import('@/types').EvidenceChainStep[];
+  reliability?: import('@/types').ReliabilityAssessment;
+  model_used?: string;
+  prompt_version?: string;
+  latency_ms?: number;
   follow_up_questions: string[];
   disclaimer: string;
   created_at: string;
@@ -114,8 +131,14 @@ export interface AuthResponseSchema {
 
 export const EXPECTED_ENDPOINTS = {
   health: '/api/v1/health',
+  models: '/api/v1/models',
   chat: '/api/v1/chat',
   chatHistory: '/api/v1/chat/history',
+  ragSearch: '/api/v1/rag/search',
+  ragLegislation: '/api/v1/rag/legislation',
+  labDataset: '/api/v1/lab/dataset',
+  labExperiments: '/api/v1/lab/experiments',
+  labRun: '/api/v1/lab/run',
   analyzeContract: '/api/v1/contracts/analyze',
   calculateRent: '/api/v1/calculator/rent-increase',
   generateDocument: '/api/v1/documents/generate',

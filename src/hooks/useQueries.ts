@@ -32,10 +32,12 @@ export function useHealthCheckMutation() {
         const res = await checkBackendHealth(config);
         const latencyMs = Date.now() - started;
         setBackendStatus({
-          state: config.mockMode ? 'mock' : 'connected',
+          state: config.mockMode ? 'mock' : res.groqConfigured === false ? 'error' : 'connected',
           message: config.mockMode
-            ? 'Örnek Mod etkin (canlı BİLGE bağlantısı değildir)'
-            : `${res.service} · Bağlı`,
+            ? 'Örnek Mod etkin (canlı Groq bağlantısı değildir)'
+            : res.groqConfigured === false
+            ? 'Sunucu çalışıyor ancak GROQ_API_KEY eksik'
+            : `${res.service} · ${res.model ?? 'llama-3.3-70b-versatile'}`,
           latencyMs,
           version: res.version,
           checkedAt: new Date().toISOString(),

@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export class ApiClientError extends Error {
   status?: number;
   code: 'UNCONFIGURED' | 'INSECURE_URL' | 'NETWORK' | 'TIMEOUT' | 'HTTP_ERROR' | 'INVALID_RESPONSE';
@@ -40,20 +42,22 @@ export function isInsecureProductionUrl(url: string): boolean {
 }
 
 export async function apiRequest<T>(options: ApiRequestOptions): Promise<T> {
-  const baseUrl = normalizeBaseUrl(options.baseUrl);
-  if (!baseUrl) {
+  const rawBase = normalizeBaseUrl(options.baseUrl);
+  const useSameOrigin = !rawBase && Platform.OS === 'web';
+  if (!rawBase && !useSameOrigin) {
     throw new ApiClientError(
       'Backend API adresi henüz yapılandırılmadı. Ayarlar ekranından API_BASE_URL girin veya Örnek Mod’u açın.',
       'UNCONFIGURED'
     );
   }
 
-  if (!__DEV__ && isInsecureProductionUrl(baseUrl)) {
+  if (rawBase && !__DEV__ && isInsecureProductionUrl(rawBase)) {
     throw new ApiClientError(
       'Güvenlik nedeniyle canlı ortamda HTTPS bağlantısı kullanılmalıdır.',
       'INSECURE_URL'
     );
   }
+  const baseUrl = useSameOrigin ? '' : rawBase;
 
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? 20000;

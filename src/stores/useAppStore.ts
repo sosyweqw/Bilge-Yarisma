@@ -61,8 +61,8 @@ interface AppState {
 const envApiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? '';
 const envMockMode =
   process.env.EXPO_PUBLIC_ENABLE_MOCK_MODE !== undefined
-    ? process.env.EXPO_PUBLIC_ENABLE_MOCK_MODE !== 'false'
-    : !envApiBaseUrl;
+    ? process.env.EXPO_PUBLIC_ENABLE_MOCK_MODE === 'true'
+    : false;
 
 async function persistPrefs(state: PersistedPrefs): Promise<void> {
   try {
@@ -131,13 +131,13 @@ export const useAppStore = create<AppState>((set, get) => {
           backendStatus: nextMock
             ? {
                 state: 'mock',
-                message: 'Örnek Mod etkin (canlı BİLGE-9B bağlantısı değildir)',
+                message: 'Örnek Mod etkin (canlı Groq bağlantısı değildir)',
               }
             : {
-                state: 'unconfigured',
+                state: 'connected',
                 message: nextApiUrl
-                  ? 'Bağlantı kontrolü bekleniyor'
-                  : 'API_BASE_URL tanımlanmadı',
+                  ? 'Harici API yapılandırıldı'
+                  : 'Yerel KiraBilge 2.0 Groq + RAG sunucusu',
               },
         });
       } catch {
@@ -201,10 +201,10 @@ export const useAppStore = create<AppState>((set, get) => {
       set({
         mockMode,
         backendStatus: mockMode
-          ? { state: 'mock', message: 'Örnek Mod etkin (canlı BİLGE-9B bağlantısı değildir)' }
+          ? { state: 'mock', message: 'Örnek Mod etkin (canlı Groq bağlantısı değildir)' }
           : {
-              state: 'unconfigured',
-              message: get().apiBaseUrl ? 'Bağlantıyı test edin' : 'API_BASE_URL tanımlanmadı',
+              state: 'connected',
+              message: get().apiBaseUrl ? 'Bağlantıyı test edin' : 'Yerel KiraBilge 2.0 Groq + RAG sunucusu',
             },
       });
       saveCurrentPrefs({ mockMode });

@@ -251,7 +251,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     const { mockMode, apiBaseUrl } = useAppStore.getState();
     const { token } = get();
-    if (!mockMode && token && apiBaseUrl) {
+    if (!mockMode && token && !token.startsWith('local_')) {
       try {
         await apiRequest({
           baseUrl: apiBaseUrl,

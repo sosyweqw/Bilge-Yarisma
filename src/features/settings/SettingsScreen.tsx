@@ -97,7 +97,7 @@ export function SettingsScreen() {
       triggerSuccessHaptic();
       setStatusNote(
         mockMode
-          ? 'Adres kaydedildi. Canlı BİLGE-9B bağlantısı için Örnek Mod’u kapatın.'
+          ? 'Adres kaydedildi. Canlı Groq + RAG bağlantısı için Örnek Mod’u kapatın.'
           : 'Sunucu bağlantısı doğrulandı.'
       );
     } catch {
@@ -639,6 +639,28 @@ export function SettingsScreen() {
                     {statusNote}
                   </Text>
                 ) : null}
+              </Card>
+
+              <Card style={{ gap: 10 }}>
+                <View style={styles.between}>
+                  <Text style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                    Bilimsel Araştırma Laboratuvarı
+                  </Text>
+                  <Feather name="bar-chart-2" size={16} color={colors.accentInk} />
+                </View>
+                <Text style={[typography.caption, { color: colors.textSecondary, lineHeight: 18 }]}>
+                  210 soruluk kişisel verisiz test seti, Keyword / Semantic / Hybrid / Rerank RAG testi, A / B / C karşılaştırma ve model değerlendirme modülü.
+                </Text>
+                <Button
+                  title="Laboratuvarı Aç"
+                  variant="primary"
+                  size="sm"
+                  onPress={() => {
+                    triggerLightHaptic();
+                    router.push('/lab');
+                  }}
+                  fullWidth
+                />
               </Card>
 
               <Card style={{ gap: 8 }}>

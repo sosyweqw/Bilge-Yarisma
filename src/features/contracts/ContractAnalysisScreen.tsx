@@ -11,6 +11,7 @@ import {
 import Animated, { Easing, FadeInDown } from 'react-native-reanimated';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,6 +42,36 @@ import {
 } from '@/utils/haptics';
 import { ContractAnalysisResult, RiskLevel } from '@/types';
 
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_DOC_EXTENSIONS = ['.pdf', '.txt'];
+const ALLOWED_IMG_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+function formatFileSize(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function readAssetAsBase64(uri: string, webFile?: Blob): Promise<string> {
+  if (Platform.OS === 'web') {
+    const blob = webFile ?? (await (await fetch(uri)).blob());
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = typeof reader.result === 'string' ? reader.result : '';
+        const idx = res.indexOf(',');
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error('Dosya tarayıcıda okunamadı.'));
+      reader.readAsDataURL(blob);
+    });
+  }
+  return FileSystem.readAsStringAsync(uri, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+}
+
 const RISK_META: Record<RiskLevel, { label: string; tone: 'danger' | 'warning' | 'success' | 'neutral' }> = {
   yuksek: { label: 'Yüksek risk', tone: 'danger' },
   orta: { label: 'Orta risk', tone: 'warning' },
@@ -59,15 +90,26 @@ export function ContractAnalysisScreen() {
   const [sourceType, setSourceType] = useState<'text' | 'pdf' | 'image'>('text');
   const [rawText, setRawText] = useState('');
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [selectedFileSize, setSelectedFileSize] = useState<number | null>(null);
   const [selectedMimeType, setSelectedMimeType] = useState<string | undefined>(undefined);
+  const [selectedFileBase64, setSelectedFileBase64] = useState<string | undefined>(undefined);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [showMaskedPreview, setShowMaskedPreview] = useState(false);
+  const [loadingStage, setLoadingStage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [result, setResult] = useState<ContractAnalysisResult | null>(null);
 
   const piiResult = useMemo(() => maskSensitiveTurkishData(rawText), [rawText]);
-  const hasInput = sourceType === 'text' ? Boolean(rawText.trim()) : Boolean(selectedFileName);
+  const hasInput = sourceType === 'text' ? Boolean(rawText.trim()) : Boolean(selectedFileName && selectedFileBase64);
   const activeStep = result ? 3 : hasInput && consentAccepted ? 2 : 1;
+
+  const clearSelectedFile = () => {
+    setSelectedFileName(null);
+    setSelectedFileSize(null);
+    setSelectedMimeType(undefined);
+    setSelectedFileBase64(undefined);
+    setSourceType('text');
+  };
 
   const handlePickPdf = async () => {
     setErrorMsg(null);
@@ -78,12 +120,35 @@ export function ContractAnalysisScreen() {
       });
       if (picked.canceled || !picked.assets?.length) return;
       const asset = picked.assets[0];
+      const lowerName = (asset.name || '').toLowerCase();
+      const validExt = ALLOWED_DOC_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+      const mime = asset.mimeType ?? (lowerName.endsWith('.txt') ? 'text/plain' : 'application/pdf');
+      if (!validExt && mime !== 'application/pdf' && mime !== 'text/plain') {
+        setErrorMsg('Yalnızca PDF (.pdf) veya düz metin (.txt) dosyası yükleyebilirsiniz.');
+        return;
+      }
+      if (asset.size && asset.size > MAX_FILE_BYTES) {
+        setErrorMsg(`Dosya boyutu çok büyük (${formatFileSize(asset.size)}). En fazla 5 MB yüklenebilir.`);
+        return;
+      }
+
+      const webBlob = (asset as unknown as { file?: Blob }).file;
+      const base64 = await readAssetAsBase64(asset.uri, webBlob);
+      const estimatedBytes = asset.size ?? Math.round((base64.length * 3) / 4);
+      if (estimatedBytes > MAX_FILE_BYTES) {
+        setErrorMsg('Dosya boyutu 5 MB sınırını aşıyor.');
+        return;
+      }
+
       setSourceType('pdf');
       setSelectedFileName(asset.name);
-      setSelectedMimeType(asset.mimeType ?? 'application/pdf');
+      setSelectedFileSize(estimatedBytes);
+      setSelectedMimeType(mime);
+      setSelectedFileBase64(base64);
+      setResult(null);
       triggerSuccessHaptic();
     } catch {
-      setErrorMsg('Dosya seçici açılamadı.');
+      setErrorMsg('Dosya okunamadı. Lütfen geçerli bir PDF veya metin dosyası seçin.');
     }
   };
 
@@ -100,13 +165,34 @@ export function ContractAnalysisScreen() {
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         quality: 0.85,
+        base64: true,
       });
       if (picked.canceled || !picked.assets?.length) return;
       const asset = picked.assets[0];
+      const name = asset.fileName ?? 'galeri_sozlesme.jpg';
+      const lowerName = name.toLowerCase();
+      const mime = asset.mimeType ?? 'image/jpeg';
+      if (!ALLOWED_IMG_EXTENSIONS.some((ext) => lowerName.endsWith(ext)) && !mime.startsWith('image/')) {
+        setErrorMsg('Desteklenmeyen görsel türü. JPG, PNG veya WebP seçin.');
+        return;
+      }
+      const base64 = asset.base64 ?? (await readAssetAsBase64(asset.uri));
+      const estimatedBytes = asset.fileSize ?? Math.round((base64.length * 3) / 4);
+      if (estimatedBytes > MAX_FILE_BYTES) {
+        setErrorMsg('Görsel boyutu 5 MB sınırını aşıyor.');
+        return;
+      }
+
       setSourceType('image');
-      setSelectedFileName(asset.fileName ?? 'galeri_sozlesme.jpg');
-      setSelectedMimeType(asset.mimeType ?? 'image/jpeg');
-      triggerSuccessHaptic();
+      setSelectedFileName(name);
+      setSelectedFileSize(estimatedBytes);
+      setSelectedMimeType(mime);
+      setSelectedFileBase64(base64);
+      setResult(null);
+      setErrorMsg(
+        'Bilgi: Fotoğraftan otomatik metin okuma (OCR) bu sürümde sunucuda etkin değil. Metin tabanlı PDF/.txt yükleyebilir veya maddeleri aşağıdaki alana yapıştırabilirsiniz.'
+      );
+      triggerLightHaptic();
     } catch {
       setErrorMsg('Galeri açılamadı.');
     }
@@ -115,7 +201,7 @@ export function ContractAnalysisScreen() {
   const handleOpenCamera = async () => {
     setErrorMsg(null);
     if (Platform.OS === 'web') {
-      setErrorMsg('Kamera çekimi telefon uygulamasında çalışır. Buradan PDF veya fotoğraf seçebilirsiniz.');
+      setErrorMsg('Kamera çekimi telefon uygulamasında çalışır. Buradan PDF veya metin yükleyebilirsiniz.');
       return;
     }
     try {
@@ -127,13 +213,21 @@ export function ContractAnalysisScreen() {
       const captured = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         quality: 0.85,
+        base64: true,
       });
       if (captured.canceled || !captured.assets?.length) return;
       const asset = captured.assets[0];
+      const base64 = asset.base64 ?? (await readAssetAsBase64(asset.uri));
       setSourceType('image');
       setSelectedFileName(asset.fileName ?? 'kamera_sozlesme.jpg');
+      setSelectedFileSize(asset.fileSize ?? Math.round((base64.length * 3) / 4));
       setSelectedMimeType(asset.mimeType ?? 'image/jpeg');
-      triggerSuccessHaptic();
+      setSelectedFileBase64(base64);
+      setResult(null);
+      setErrorMsg(
+        'Bilgi: Fotoğraftan otomatik metin okuma (OCR) bu sürümde sunucuda etkin değil. En doğru sonuç için metin tabanlı PDF yükleyin veya metni yapıştırın.'
+      );
+      triggerLightHaptic();
     } catch {
       setErrorMsg('Kamera açılamadı.');
     }
@@ -141,17 +235,19 @@ export function ContractAnalysisScreen() {
 
   const handleLoadSample = () => {
     triggerLightHaptic();
+    clearSelectedFile();
     setSourceType('text');
     setSelectedFileName('Örnek Konut Kira Sözleşmesi');
     setRawText(SAMPLE_CONTRACT_TEXT);
     setConsentAccepted(true);
     setErrorMsg(null);
+    setResult(null);
   };
 
   const handleAnalyze = async () => {
     setErrorMsg(null);
     if (!hasInput) {
-      setErrorMsg('Önce bir sözleşme yükleyin veya metin yapıştırın.');
+      setErrorMsg('Önce bir sözleşme dosyası (PDF/TXT) seçin veya metin yapıştırın.');
       return;
     }
     if (!consentAccepted) {
@@ -159,12 +255,18 @@ export function ContractAnalysisScreen() {
       return;
     }
 
+    setLoadingStage(
+      sourceType === 'pdf'
+        ? 'PDF metni çıkarılıyor ve kişisel bilgiler gizleniyor...'
+        : 'Kişisel bilgiler gizleniyor ve mevzuatla karşılaştırılıyor...'
+    );
     try {
       const { data, isMockData } = await mutation.mutateAsync({
         text: sourceType === 'text' ? piiResult.maskedText : undefined,
         file_name: selectedFileName ?? 'Sözleşme Metni',
         source_type: sourceType,
         mime_type: selectedMimeType,
+        file_base64: sourceType !== 'text' ? selectedFileBase64 : undefined,
         consent_accepted: true,
         pii_already_masked: sourceType === 'text',
       });
@@ -180,6 +282,8 @@ export function ContractAnalysisScreen() {
     } catch (err) {
       triggerWarningHaptic();
       setErrorMsg(err instanceof Error ? err.message : 'Analiz tamamlanamadı.');
+    } finally {
+      setLoadingStage(null);
     }
   };
 
@@ -341,16 +445,21 @@ export function ContractAnalysisScreen() {
                 size={16}
                 color={colors.accentInk}
               />
-              <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary, flex: 1 }]}>
-                {selectedFileName}
-              </Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={[typography.bodySmMedium, { color: colors.textPrimary }]}>
+                  {selectedFileName}
+                </Text>
+                <Text style={[typography.micro, { color: colors.textSecondary, marginTop: 1 }]}>
+                  {sourceType === 'pdf' ? 'PDF / Metin Belgesi' : 'Görsel Dosya'}
+                  {selectedFileSize ? ` · ${formatFileSize(selectedFileSize)}` : ''}
+                  {' · Maks. 5 MB'}
+                </Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Dosyayı kaldır"
-                onPress={() => {
-                  setSelectedFileName(null);
-                  setSourceType('text');
-                }}
+                onPress={clearSelectedFile}
+                hitSlop={8}
               >
                 <Feather name="x" size={16} color={colors.textSecondary} />
               </Pressable>
@@ -367,8 +476,9 @@ export function ContractAnalysisScreen() {
                   accessibilityRole="button"
                   onPress={() => {
                     setRawText('');
-                    setSelectedFileName(null);
+                    clearSelectedFile();
                     setResult(null);
+                    setErrorMsg(null);
                   }}
                   hitSlop={8}
                 >
@@ -382,8 +492,13 @@ export function ContractAnalysisScreen() {
               value={rawText}
               onChangeText={(t) => {
                 setRawText(t);
-                setSourceType('text');
-                if (!t.trim()) setSelectedFileName(null);
+                if (t.trim()) {
+                  setSourceType('text');
+                  setSelectedFileBase64(undefined);
+                  setSelectedFileSize(null);
+                } else {
+                  setSelectedFileName(null);
+                }
               }}
               placeholder="Sözleşme maddelerini buraya yapıştırabilirsiniz..."
               multiline
@@ -459,14 +574,36 @@ export function ContractAnalysisScreen() {
             </View>
             <Text style={[typography.caption, { color: colors.textPrimary, flex: 1, lineHeight: 17.5 }]}>
               Sözleşmenin kontrol edilmesini onaylıyorum. TC kimlik, IBAN ve telefon numaralarım
-              otomatik gizlenir.
+              otomatik gizlenir; yüklenen belge sunucuda kalıcı olarak saklanmaz.
             </Text>
           </Pressable>
 
+          {loadingStage ? (
+            <View
+              style={[
+                styles.fileBanner,
+                { borderColor: colors.borderStrong, backgroundColor: colors.surfaceElevated, borderRadius: radius.md },
+              ]}
+            >
+              <Feather name="loader" size={15} color={colors.accentInk} />
+              <Text style={[typography.captionMedium, { color: colors.textPrimary, flex: 1 }]}>
+                {loadingStage}
+              </Text>
+            </View>
+          ) : null}
+
           {errorMsg ? (
-            <Text style={[typography.captionMedium, { color: colors.danger, marginTop: 10 }]}>
-              {errorMsg}
-            </Text>
+            <View
+              style={[
+                styles.fileBanner,
+                { borderColor: colors.dangerBorder, backgroundColor: colors.dangerSoft, borderRadius: radius.md },
+              ]}
+            >
+              <Feather name="alert-circle" size={16} color={colors.danger} />
+              <Text style={[typography.captionMedium, { color: colors.danger, flex: 1, lineHeight: 18 }]}>
+                {errorMsg}
+              </Text>
+            </View>
           ) : null}
 
           <Button
@@ -484,6 +621,26 @@ export function ContractAnalysisScreen() {
             >
               <SectionHeader title="Kontrol Sonucu" />
 
+              {result.isMockData ? (
+                <View
+                  style={[
+                    styles.fileBanner,
+                    {
+                      borderColor: colors.warningBorder,
+                      backgroundColor: colors.warningSoft,
+                      borderRadius: radius.md,
+                      marginTop: 0,
+                      marginBottom: 12,
+                    },
+                  ]}
+                >
+                  <Feather name="info" size={15} color={colors.warning} />
+                  <Text style={[typography.captionMedium, { color: colors.warning, flex: 1 }]}>
+                    Örnek Mod yanıtıdır. Canlı yapay zekâ analizi için Profil → Sunucu ayarlarından Örnek Mod’u kapatın ve sunucuda GROQ_API_KEY tanımlayın.
+                  </Text>
+                </View>
+              ) : null}
+
               {/* Quick Summary Count Strip */}
               <View style={styles.summaryStrip}>
                 <View style={[styles.countBox, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder, borderRadius: radius.md }]}>
@@ -500,59 +657,143 @@ export function ContractAnalysisScreen() {
                 </View>
               </View>
 
-              <Card style={{ marginTop: 12 }}>
-                <Text style={[typography.bodyMedium, { color: colors.textPrimary }]}>
-                  {result.fileName}
-                </Text>
-                <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6 }]}>
+              <Card style={{ marginTop: 12, gap: 6 }}>
+                <View style={styles.resultTop}>
+                  <Text numberOfLines={1} style={[typography.bodyMedium, { color: colors.textPrimary, flex: 1 }]}>
+                    {result.fileName}
+                  </Text>
+                  <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                    {result.extractedClauseCount} madde
+                  </Text>
+                </View>
+                <Text style={[typography.bodySm, { color: colors.textSecondary, lineHeight: 20 }]}>
                   {result.summary}
                 </Text>
               </Card>
 
-              {result.risks.length > 0 ? (
-                <GroupedList style={{ marginTop: 14 }}>
-                  {result.risks.map((risk, idx) => {
-                    const meta = RISK_META[risk.riskLevel];
-                    return (
-                      <React.Fragment key={risk.id}>
-                        {idx > 0 ? <HairlineDivider inset={14} /> : null}
-                        <View style={styles.riskItem}>
-                          <View style={styles.resultTop}>
-                            <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
-                              {risk.clauseNumber}
-                            </Text>
-                            <StatusIndicator label={meta.label} tone={meta.tone} />
-                          </View>
-                          <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 6 }]}>
-                            {risk.issueTitle}
-                          </Text>
-                          <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 5 }]}>
-                            {risk.explanation}
-                          </Text>
-                          <Text style={[typography.captionMedium, { color: colors.accentInk, marginTop: 8 }]}>
-                            Ne yapabilirsiniz: {risk.recommendation}
-                          </Text>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={() => {
-                              triggerLightHaptic();
-                              setPendingQuestion(
-                                `Sözleşmemdeki "${risk.issueTitle}" maddesi hakkında ne yapmalıyım? (${risk.legalBasis})`
-                              );
-                              router.push('/(tabs)/assistant');
-                            }}
-                            style={styles.askClauseBtn}
-                          >
-                            <Feather name="message-square" size={13} color={colors.accentInk} />
-                            <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
-                              Bu maddeyi asistana sor
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </React.Fragment>
-                    );
-                  })}
-                </GroupedList>
+              {/* Separated Risky / Uncertain Clauses */}
+              {result.risks.some((r) => r.riskLevel === 'yuksek' || r.riskLevel === 'orta') ? (
+                <View style={{ marginTop: 18 }}>
+                  <SectionHeader title="Riskli ve Dikkat Gerektiren Maddeler" />
+                  <GroupedList>
+                    {result.risks
+                      .filter((r) => r.riskLevel === 'yuksek' || r.riskLevel === 'orta')
+                      .map((risk, idx) => {
+                        const meta = RISK_META[risk.riskLevel];
+                        return (
+                          <React.Fragment key={risk.id}>
+                            {idx > 0 ? <HairlineDivider inset={14} /> : null}
+                            <View style={styles.riskItem}>
+                              <View style={styles.resultTop}>
+                                <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                                  {risk.clauseNumber}
+                                </Text>
+                                <StatusIndicator label={meta.label} tone={meta.tone} />
+                              </View>
+                              <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 6 }]}>
+                                {risk.issueTitle}
+                              </Text>
+                              {risk.clauseText ? (
+                                <Text
+                                  style={[
+                                    typography.caption,
+                                    {
+                                      color: colors.textTertiary,
+                                      marginTop: 5,
+                                      fontStyle: 'italic',
+                                    },
+                                  ]}
+                                >
+                                  “{risk.clauseText}”
+                                </Text>
+                              ) : null}
+                              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 6, lineHeight: 20 }]}>
+                                {risk.explanation}
+                              </Text>
+                              {risk.legalBasis ? (
+                                <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 6 }]}>
+                                  Mevzuat dayanağı: {risk.legalBasis}
+                                </Text>
+                              ) : null}
+                              <Text style={[typography.captionMedium, { color: colors.accentInk, marginTop: 8 }]}>
+                                Öneri: {risk.recommendation}
+                              </Text>
+                              <Pressable
+                                accessibilityRole="button"
+                                onPress={() => {
+                                  triggerLightHaptic();
+                                  setPendingQuestion(
+                                    `Sözleşmemdeki "${risk.issueTitle}" maddesi hakkında ne yapmalıyım? (${risk.legalBasis})`
+                                  );
+                                  router.push('/(tabs)/assistant');
+                                }}
+                                style={styles.askClauseBtn}
+                              >
+                                <Feather name="message-square" size={13} color={colors.accentInk} />
+                                <Text style={[typography.captionMedium, { color: colors.accentInk }]}>
+                                  Bu maddeyi asistana sor
+                                </Text>
+                              </Pressable>
+                            </View>
+                          </React.Fragment>
+                        );
+                      })}
+                  </GroupedList>
+                </View>
+              ) : null}
+
+              {/* Separated Low-Risk / Informational Clauses */}
+              {result.risks.some((r) => r.riskLevel === 'dusuk' || r.riskLevel === 'bilgi') ? (
+                <View style={{ marginTop: 18 }}>
+                  <SectionHeader title="Diğer Tespitler ve Bilgi Notları" />
+                  <GroupedList>
+                    {result.risks
+                      .filter((r) => r.riskLevel === 'dusuk' || r.riskLevel === 'bilgi')
+                      .map((risk, idx) => {
+                        const meta = RISK_META[risk.riskLevel];
+                        return (
+                          <React.Fragment key={risk.id}>
+                            {idx > 0 ? <HairlineDivider inset={14} /> : null}
+                            <View style={styles.riskItem}>
+                              <View style={styles.resultTop}>
+                                <Text style={[typography.captionMedium, { color: colors.textTertiary }]}>
+                                  {risk.clauseNumber}
+                                </Text>
+                                <StatusIndicator label={meta.label} tone={meta.tone} />
+                              </View>
+                              <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 6 }]}>
+                                {risk.issueTitle}
+                              </Text>
+                              <Text style={[typography.bodySm, { color: colors.textSecondary, marginTop: 5 }]}>
+                                {risk.explanation}
+                              </Text>
+                              {risk.legalBasis ? (
+                                <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 5 }]}>
+                                  Dayanak: {risk.legalBasis}
+                                </Text>
+                              ) : null}
+                              <Text style={[typography.captionMedium, { color: colors.accentInk, marginTop: 7 }]}>
+                                Öneri: {risk.recommendation}
+                              </Text>
+                            </View>
+                          </React.Fragment>
+                        );
+                      })}
+                  </GroupedList>
+                </View>
+              ) : null}
+
+              {result.warnings?.length ? (
+                <Card style={{ marginTop: 14, gap: 6 }}>
+                  <Text style={[typography.captionMedium, { color: colors.textPrimary }]}>
+                    Uyarılar ve gizlilik notu
+                  </Text>
+                  {result.warnings.map((w, i) => (
+                    <Text key={`${i}_${w.slice(0, 12)}`} style={[typography.micro, { color: colors.textSecondary, lineHeight: 17 }]}>
+                      • {w}
+                    </Text>
+                  ))}
+                </Card>
               ) : null}
             </Animated.View>
           ) : null}

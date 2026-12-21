@@ -53,9 +53,24 @@ function SourceLine({ citation }: { citation: LegalCitation }) {
       ]}
     >
       <View style={styles.sourceBody}>
-        <Text style={[typography.micro, { color: colors.accentInk, fontWeight: '600' }]}>
-          {citation.law} · {citation.article}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Text style={[typography.micro, { color: colors.accentInk, fontWeight: '600' }]}>
+            {citation.law} · {citation.article}
+          </Text>
+          {citation.effectiveStatus === 'suresi_doldu' || citation.effectiveStatus === 'mulga' ? (
+            <Text style={[typography.micro, { color: colors.warning, fontWeight: '600' }]}>
+              {citation.effectiveStatus === 'mulga' ? 'Mülga / Eski' : 'Süresi doldu'}
+            </Text>
+          ) : citation.effectiveStatus === 'degisik' ? (
+            <Text style={[typography.micro, { color: colors.success, fontWeight: '500' }]}>
+              Güncel (v{citation.version ?? 2})
+            </Text>
+          ) : citation.effectiveStatus === 'yururlukte' ? (
+            <Text style={[typography.micro, { color: colors.textTertiary }]}>
+              Yürürlükte
+            </Text>
+          ) : null}
+        </View>
         <Text numberOfLines={1} style={[typography.caption, { color: colors.textSecondary, marginTop: 1 }]}>
           {citation.title}
         </Text>
@@ -104,6 +119,7 @@ export function AssistantScreen() {
   const [showDomainPicker, setShowDomainPicker] = useState(false);
   const [submittingPulse, setSubmittingPulse] = useState(false);
   const [pulseKey, setPulseKey] = useState(0);
+  const [expandedProofId, setExpandedProofId] = useState<string | null>(null);
 
   const activeDomain = getLegalDomainById(activeDomainId);
   const activeThread = conversations.find((c) => c.id === activeConversationId);
@@ -181,6 +197,12 @@ export function AssistantScreen() {
           citations: data.citations,
           confidence: data.confidence,
           confidenceReason: data.confidence_reason,
+          evidenceChain: data.evidence_chain,
+          reliability: data.reliability,
+          modelUsed: data.model_used,
+          promptVersion: data.prompt_version,
+          latencyMs: data.latency_ms,
+          abstained: data.abstained,
           followUpQuestions: data.follow_up_questions,
           isOutOfScope: data.is_out_of_scope,
           isMockResponse: isMockData,
@@ -486,6 +508,85 @@ export function AssistantScreen() {
                       style={[styles.aiBlock, { borderBottomColor: colors.borderSubtle }]}
                     >
                       <MarkdownText content={msg.content} />
+
+                      {msg.reliability ? (
+                        <View
+                          style={{
+                            marginTop: 14,
+                            borderTopWidth: 1,
+                            borderTopColor: colors.borderSubtle,
+                            paddingTop: 10,
+                            gap: 6,
+                          }}
+                        >
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() =>
+                              setExpandedProofId((prev) => (prev === msg.id ? null : msg.id))
+                            }
+                            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+                          >
+                            <Text style={[typography.micro, { color: colors.textSecondary, fontWeight: '600' }]}>
+                              Güvenilirlik göstergesi: {msg.reliability.level === 'yuksek' ? 'Yüksek' : msg.reliability.level === 'orta' ? 'Orta' : 'Düşük'} ({msg.reliability.score}/100)
+                              {msg.evidenceChain ? ` · ${msg.evidenceChain.length} adımlı kanıt zinciri` : ''}
+                            </Text>
+                            <Feather
+                              name={expandedProofId === msg.id ? 'chevron-up' : 'chevron-down'}
+                              size={13}
+                              color={colors.textTertiary}
+                            />
+                          </Pressable>
+
+                          {expandedProofId === msg.id ? (
+                            <View
+                              style={{
+                                backgroundColor: colors.surface,
+                                borderColor: colors.border,
+                                borderWidth: 1,
+                                borderRadius: 8,
+                                padding: 10,
+                                gap: 6,
+                              }}
+                            >
+                              <Text style={[typography.micro, { color: colors.textPrimary, fontWeight: '600' }]}>
+                                Kaynak Değerlendirmesi
+                              </Text>
+                              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                • Kaynak yeterliliği: {msg.reliability.sourceSufficiency.label} ({msg.reliability.sourceSufficiency.detail})
+                              </Text>
+                              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                • Kaynak güncelliği: {msg.reliability.sourceCurrency.label} ({msg.reliability.sourceCurrency.detail})
+                              </Text>
+                              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                • Madde eşleşmesi: {msg.reliability.articleMatch.label} ({msg.reliability.articleMatch.detail})
+                              </Text>
+                              <Text style={[typography.micro, { color: colors.textSecondary }]}>
+                                • Çelişki kontrolü: {msg.reliability.conflictCheck.label} ({msg.reliability.conflictCheck.detail})
+                              </Text>
+                              {msg.evidenceChain && msg.evidenceChain.length > 0 ? (
+                                <View style={{ marginTop: 4, gap: 3 }}>
+                                  <Text style={[typography.micro, { color: colors.textPrimary, fontWeight: '600' }]}>
+                                    Hukuki Kanıt Zinciri
+                                  </Text>
+                                  {msg.evidenceChain.map((s) => (
+                                    <Text key={s.step} style={[typography.micro, { color: colors.textTertiary }]}>
+                                      {s.step}. {s.name}: {s.summary}
+                                    </Text>
+                                  ))}
+                                </View>
+                              ) : null}
+                              <Text style={[typography.micro, { color: colors.textTertiary, marginTop: 4, fontStyle: 'italic' }]}>
+                                {msg.reliability.disclaimer}
+                              </Text>
+                              {msg.modelUsed ? (
+                                <Text style={[typography.micro, { color: colors.textTertiary }]}>
+                                  Model: {msg.modelUsed} {msg.latencyMs ? `· ${msg.latencyMs} ms` : ''}
+                                </Text>
+                              ) : null}
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null}
 
                       {msg.citations && msg.citations.length > 0 ? (
                         <View style={styles.sourcesBlock}>

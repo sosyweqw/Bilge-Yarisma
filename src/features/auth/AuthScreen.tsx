@@ -406,7 +406,7 @@ export function AuthScreen() {
           </Animated.View>
 
           <Text style={[typography.caption, { color: colors.textTertiary, textAlign: 'center', marginTop: 18 }]}>
-            Bilgileriniz bu cihazda güvenle saklanır.
+            Şifreleriniz geri döndürülemez biçimde özetlenerek saklanır.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>

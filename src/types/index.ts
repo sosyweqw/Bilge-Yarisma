@@ -24,12 +24,43 @@ export type DocumentTemplateId =
   | 'tamirat_bildirim'
   | 'tespit_on_ihtar';
 
+export type EffectiveStatus = 'yururlukte' | 'degisik' | 'mulga' | 'suresi_doldu';
+
 export interface LegalCitation {
+  id?: string;
   article: string;
   law: string;
   title: string;
   excerpt: string;
   sourceUrl?: string;
+  effectiveStatus?: EffectiveStatus;
+  version?: number;
+  isLatest?: boolean;
+  updatedAt?: string;
+}
+
+export interface EvidenceChainStep {
+  step: number;
+  name: string;
+  status: 'ok' | 'warning' | 'insufficient' | 'abstained' | 'skipped' | 'out_of_scope' | 'empty';
+  summary: string;
+}
+
+export interface ReliabilityComponent {
+  status: string;
+  label: string;
+  score: number;
+  detail: string;
+}
+
+export interface ReliabilityAssessment {
+  level: ConfidenceLevel;
+  score: number;
+  sourceSufficiency: ReliabilityComponent;
+  sourceCurrency: ReliabilityComponent;
+  articleMatch: ReliabilityComponent;
+  conflictCheck: ReliabilityComponent;
+  disclaimer: string;
 }
 
 export interface AssistantMessage {
@@ -41,6 +72,12 @@ export interface AssistantMessage {
   citations?: LegalCitation[];
   confidence?: ConfidenceLevel;
   confidenceReason?: string;
+  evidenceChain?: EvidenceChainStep[];
+  reliability?: ReliabilityAssessment;
+  modelUsed?: string;
+  promptVersion?: string;
+  latencyMs?: number;
+  abstained?: boolean;
   followUpQuestions?: string[];
   isOutOfScope?: boolean;
   isMockResponse?: boolean;

@@ -7,7 +7,7 @@ export const BRAND = {
     'Türkiye’de 15 temel hukuk alanında mevzuat dayanaklı, sade Türkçe yapay zekâ hukuk bilgi platformu.',
   email: 'hakbileu@gmail.com',
   mailto: 'mailto:hakbileu@gmail.com',
-  modelLabel: 'BİLGE-9B',
+  modelLabel: 'Llama 3.3 70B (Groq)',
   version: '2.0.0',
   disclaimer:
     'KiraBilge bir avukat değildir ve avukat-müvekkil ilişkisi oluşturmaz. Sunulan içerikler genel bilgilendirme amaçlıdır; somut uyuşmazlıklarda bir avukata veya baro adli yardım bürosuna başvurun.',

@@ -87,6 +87,7 @@ function RootNavigator() {
         <Stack.Screen name="contracts/index" />
         <Stack.Screen name="calculator/index" />
         <Stack.Screen name="documents/generator" />
+        <Stack.Screen name="lab/index" />
         <Stack.Screen name="+not-found" />
       </Stack>
     </>
